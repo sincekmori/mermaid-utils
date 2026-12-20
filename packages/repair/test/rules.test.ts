@@ -88,6 +88,15 @@ describe("a quadrant chart", () => {
 			`quadrantChart\n\t${repaired}\n\tTea: [0.2, 0.7]`,
 		);
 	});
+
+	it.for(["quadrant-4", "quadrant-4 -", 'quadrant-4 ""'])(
+		"is drawn without the line %s, which has no label",
+		async (line) => {
+			await expect(
+				drawnAs(`quadrantChart\n\tquadrant-1 A\n\t${line}\n\tTea: [0.2, 0.7]`),
+			).resolves.toBe("quadrantChart\n\tquadrant-1 A\n\tTea: [0.2, 0.7]");
+		},
+	);
 });
 
 describe("an XY chart", () => {

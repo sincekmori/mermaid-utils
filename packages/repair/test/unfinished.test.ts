@@ -39,6 +39,12 @@ describe("a diagram that is still being written", () => {
 		expect(asked).toHaveLength(1);
 	});
 
+	it("is drawn without the line of a quadrant that has no label", async () => {
+		const { repair } = await repaired("quadrantChart\n\tquadrant-1 A\n\tquadrant-4\n");
+
+		expect(repair).toMatchObject({ ok: true, source: "quadrantChart\n\tquadrant-1 A\n" });
+	});
+
 	it("draws nothing of a source without a whole line", async () => {
 		const { repair, asked } = await repaired("flowchart TD");
 

@@ -4,9 +4,10 @@
 // Mending the slip models make in Mermaid's syntax. It is nearly always the
 // same one: a text holds a character that means something to Mermaid — a
 // bracket, a colon — and stands there without the quotes it needs for that.
-// So how the texts of a line are written is all that is mended. What a diagram
-// says, its boxes and its arrows, is not guessed at: one that is wrong there
-// stays unreadable.
+// So how the texts of a line are written is all that is mended, and a line that
+// says nothing is left out where Mermaid wants a text. What a diagram says, its
+// boxes and its arrows, is not guessed at: one that is wrong there stays
+// unreadable.
 
 /** A place in a source that Mermaid complained of: one of the `diagnostics` of the error it throws. */
 interface Complaint {
@@ -114,9 +115,12 @@ function sequence(line: string): string {
 	return /^\S|^\s*(?:[a-z]|Note\s)|-[->x)]/u.test(line) ? text : `<br>${text.trim()}`;
 }
 
+/** A quadrant without a label, which Mermaid refuses. Without its line it is drawn just as empty. */
+const EMPTY_QUADRANT = /^\s*quadrant-[1-4]\s*(?:-+|"")?\s*$/u;
+
 interface Rules {
-	/** A line with its texts written as Mermaid needs them. */
-	mended: (line: string) => string;
+	/** A line with its texts written as Mermaid needs them, or nothing for one that is left out. */
+	mended: (line: string) => string | undefined;
 	/** The lines Mermaid misreads without a word. */
 	misread?: RegExp;
 }
@@ -126,7 +130,12 @@ const KINDS: Record<string, Rules | undefined> = {
 	"flowchart-v2": { mended: flowchart },
 	quadrantChart: {
 		mended: (line) =>
-			quotedBetween(line, /(?<syntax>^\s*(?:[xy]-axis|quadrant-\d)\s+|\s*-->\s*|\s*:\s*\[.*$)/u),
+			EMPTY_QUADRANT.test(line)
+				? undefined
+				: quotedBetween(
+						line,
+						/(?<syntax>^\s*(?:[xy]-axis|quadrant-\d)\s+|\s*-->\s*|\s*:\s*\[.*$)/u,
+					),
 	},
 	xychart: {
 		mended: (line) =>
@@ -180,11 +189,13 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 	});
 	return (
 		lines
-			.map((line, i) => {
+			.flatMap((line, i) => {
 				const text = contentOf(line);
-				return wrong.has(i) || (i > start && misread?.test(text) === true)
-					? mended(text) + line.slice(text.length)
-					: line;
+				if (!wrong.has(i) && !(i > start && misread?.test(text) === true)) {
+					return [line];
+				}
+				const written = mended(text);
+				return written === undefined ? [] : [written + line.slice(text.length)];
 			})
 			.join("\n")
 			// What goes on from the line above is on one line with it again.

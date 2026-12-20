@@ -240,15 +240,19 @@ An XY chart, with texts that lack their quotes:
      bar [20, 45, 70]
 ```
 
-A quadrant chart, with a point whose name lacks its quotes:
+A quadrant chart, with a quadrant that has no label and a point whose name lacks its quotes:
 
 ```diff
  quadrantChart
      x-axis Low effort --> High effort
      y-axis Low reach --> High reach
+     quadrant-1 Do first
+-    quadrant-4
 -    Blog (weekly): [0.3, 0.6]
 +    "Blog (weekly)": [0.3, 0.6]
 ```
+
+Mermaid refuses a quadrant without a label, and draws it empty when its line is left out.
 
 A mindmap, with brackets in its texts:
 
