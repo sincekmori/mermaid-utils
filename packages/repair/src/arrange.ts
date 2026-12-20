@@ -6,7 +6,8 @@
 // declared elsewhere. Each of these says the same as before, or leaves the
 // source as it is: a text is left out only where the rest of the diagram says it.
 
-import { coded, type Complaint, contentOf, lineEndOf, quoted } from "./texts.ts";
+import { titled } from "./front-matter.ts";
+import { coded, type Complaint, contentOf, lineEndOf, quoted, unwrapped } from "./texts.ts";
 
 /** A source with its lines arranged as Mermaid needs them. `wrong` has the numbers of the lines complained of. */
 type Arrange = (
@@ -24,17 +25,6 @@ function linesOf(source: string): string[] {
 	return source.split("\n").map((line) => contentOf(line));
 }
 
-/**
- * The lines with a title in their front matter. Where that has a title,
- * Mermaid refuses the second one, so that neither is lost.
- */
-function titled(lines: readonly string[], title: string): string[] {
-	const entry = `title: ${JSON.stringify(title)}`;
-	return lines[0]?.startsWith("---")
-		? ["---", entry, ...lines.slice(1)]
-		: ["---", entry, "---", ...lines];
-}
-
 /** Whether two numbers are the same but for what adding up fractions leaves. */
 function same(a: number, b: number): boolean {
 	return Math.abs(a - b) < 1e-6;
@@ -49,7 +39,7 @@ function sum(numbers: readonly number[]): number {
 }
 
 /** A title in the body of a flowchart, as other kinds of diagram have it. */
-const TITLE = /^\s*title:\s*(?:"(?<inside>[^"]+)"|(?<bare>\S.*?))\s*$/u;
+const TITLE = /^\s*title:\s*(?<title>\S.*?)\s*$/u;
 
 /**
  * A flowchart with the title that Mermaid complained of moved to the front
@@ -59,11 +49,10 @@ const TITLE = /^\s*title:\s*(?:"(?<inside>[^"]+)"|(?<bare>\S.*?))\s*$/u;
 const flowchart: Arrange = (source, wrong) => {
 	const lines = linesOf(source);
 	const i = lines.findIndex((line, at) => wrong.has(at) && TITLE.test(line));
-	const { inside, bare } = TITLE.exec(lines[i] ?? "")?.groups ?? {};
-	const title = inside ?? bare;
+	const title = TITLE.exec(lines[i] ?? "")?.groups?.title;
 	return title === undefined || lines.slice(0, i).some((line) => /^\s*subgraph\b/u.test(line))
 		? source
-		: withLines(source, titled(lines.toSpliced(i, 1), title));
+		: withLines(source, titled(lines.toSpliced(i, 1), unwrapped(title)));
 };
 
 /**

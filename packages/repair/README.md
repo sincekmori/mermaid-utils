@@ -220,16 +220,43 @@ A sequence diagram, with a time, a semicolon and a `#` in its messages, and a me
 +    Ann->>Ben: Please check the invoice<br>The total looks wrong.
 ```
 
-A timeline, with times of day:
+A timeline, with a colon in its title's line, in the name of a section and in the times of day:
 
 ```diff
  timeline
-     title Day one
--    09:30 : Kickoff
--    13:00 : Review
-+    09#58;30 : Kickoff
-+    13#58;00 : Review
+-    title: Launch day
++    title Launch day
+-    section Morning: prepare
+-        09:30 : Kickoff
++    section Morning#58; prepare
++        09#58;30 : Kickoff
+     section Afternoon
+-        13:00 : Review
++        13#58;00 : Review
 ```
+
+A pie chart, with a title in front matter that has quotes within its quotes, and one with a title written as front matter has it:
+
+```diff
+ ---
+-title: "The "quiet" months"
++title: "The \"quiet\" months"
+ ---
+ pie
+     "January" : 40
+     "February" : 60
+```
+
+```diff
+-pie title: Budget
++pie title Budget
+     "Trains" : 20
+     "Hotels" : 10
+```
+
+The title in the front matter of any kind is repaired where YAML does not take it, such as `title: Budget: a draft` or `title: 'It's a draft'`.
+The colon of `title:` is taken out in the body of a quadrant chart, an XY chart, a timeline, a journey, a Gantt chart, a pie chart, a packet and a treemap, and the quotes around the title with it, where Mermaid would draw them.
+A journey has the names of its sections repaired as a timeline has.
 
 An XY chart, with its direction joined to its name and texts that lack their quotes:
 
@@ -395,14 +422,14 @@ Where Mermaid takes no quotes, a character is written as its code, such as `#58;
 Mermaid refuses most of these with an error that names the lines, and only those lines are rewritten.
 Where one repair uncovers the next slip, the diagram is drawn again, until it draws or nothing is left to mend.
 
-Some of them Mermaid draws without a word, but not as they were meant: the brackets in a mindmap or a kanban card, the colon in a Gantt task, the `#` in a message, the bars in a block diagram, the total in a treemap, the ids in a relation, the words of a kanban board.
+Some of them Mermaid draws without a word, but not as they were meant: the brackets in a mindmap or a kanban card, the colon in a Gantt task, in a timeline's section or behind the word `title`, the `#` in a message, the bars in a block diagram, the total in a treemap, the ids in a relation, the words of a kanban board.
 Lines of that shape are mended before anything is drawn.
 
 What is not repaired:
 
 - What a diagram says, as opposed to how its texts are written: an arrow to nowhere, a keyword Mermaid does not know, a missing `end` in a diagram that is written to its end.
   Such a diagram comes back with `ok: false`, as it was given.
-- The texts of diagrams of other kinds, such as ER diagrams, pie charts or journeys.
+- Other texts of pie charts and journeys, and the texts of diagrams of other kinds, such as ER diagrams.
   They are drawn once and come back as they are, unless `unfinished` closes their blocks.
 
 ## License

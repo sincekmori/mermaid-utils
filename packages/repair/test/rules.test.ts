@@ -59,6 +59,12 @@ describe("a flowchart", () => {
 			String.raw`A[Say \"hi\" (twice)] --> B`,
 			'A["Say #quot;hi#quot; (twice)"] --> B',
 		],
+		[
+			"quotes around its first word and its last",
+			'A["Fast" or "cheap"] --> B',
+			'A["#quot;Fast#quot; or #quot;cheap#quot;"] --> B',
+		],
+		["single quotes around it", "A['Tea (hot)'] --> B", `A["'Tea (hot)'"] --> B`],
 	])("has the whole text of a box quoted, with %s", async ([, line, repaired]) => {
 		await expect(drawnAs(`flowchart TD\n\t${line}`)).resolves.toBe(`flowchart TD\n\t${repaired}`);
 	});
@@ -93,6 +99,12 @@ describe("the title of a flowchart", () => {
 	it("goes to the front matter the flowchart lacks", async () => {
 		await expect(drawnAs("graph TD\n\ttitle: Tea: how\n\tA --> B")).resolves.toBe(
 			'---\ntitle: "Tea: how"\n---\ngraph TD\n\tA --> B',
+		);
+	});
+
+	it("goes there without the quotes around it, and with those in it", async () => {
+		await expect(drawnAs('graph TD\n\ttitle: "Tea "to go" now"\n\tA --> B')).resolves.toBe(
+			'---\ntitle: "Tea \\"to go\\" now"\n---\ngraph TD\n\tA --> B',
 		);
 	});
 

@@ -47,10 +47,29 @@ function lineEndOf(text: string): string {
 	return text.includes("\r\n") ? "\r\n" : "\n";
 }
 
+/**
+ * A text that begins and ends with a quote, but with those of two of its words:
+ * `"Fast" or "cheap"`. A quote that opens a word has no letter before it, and
+ * one that closes it no space: the first two of `"The "fast" van"` are around
+ * no word, and neither are the last two of `"Up 5" in ארה"ב"`.
+ */
+const QUOTED_WORDS =
+	/^(?=(?<quote>["']))(?:(?<![\p{L}\p{N}])\k<quote>(?:(?!\k<quote>).)+(?<!\s)\k<quote>(?:(?!\k<quote>).)*){2,}$/u;
+
+/** The text without the quotes around all of it, if it has any of these. */
+function unwrapped(text: string, quotes = `"'`): string {
+	const quote = text.charAt(0);
+	return text.length > 1 &&
+		quotes.includes(quote) &&
+		text.endsWith(quote) &&
+		!QUOTED_WORDS.test(text)
+		? text.slice(1, -1).replaceAll(`\\${quote}`, quote)
+		: text;
+}
+
 /** The text in quotes, where any character is a character. */
 function quoted(text: string): string {
-	const bare = text.trim().replace(/^"(?<inside>.*)"$/u, "$<inside>");
-	return `"${bare.replaceAll(/\\?"/gu, "#quot;")}"`;
+	return `"${unwrapped(text.trim(), '"').replaceAll(/\\?"/gu, "#quot;")}"`;
 }
 
 /**
@@ -61,5 +80,5 @@ function coded(text: string, characters: RegExp): string {
 	return text.replaceAll(characters, (character) => `#${character.codePointAt(0)};`);
 }
 
-export { coded, contentOf, isLeftOpen, lineEndOf, lineOf, quoted };
+export { coded, contentOf, isLeftOpen, lineEndOf, lineOf, quoted, unwrapped };
 export type { Complaint };

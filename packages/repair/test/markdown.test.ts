@@ -69,6 +69,7 @@ describe("the fence a diagram may lack", () => {
 		"pie",
 		"pie showData",
 		"pie title Pets",
+		"pie title: Pets",
 		"xychart",
 		"xychart-beta",
 		"xychart-beta horizontal",

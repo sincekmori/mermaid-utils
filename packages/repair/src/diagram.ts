@@ -5,6 +5,7 @@
 // the result, so the drawing is part of the repair, and what was drawn is
 // handed back: nothing has to be drawn a second time to be shown.
 
+import { withSoundTitle } from "./front-matter.ts";
 import { named } from "./kind.ts";
 import { mend } from "./mend.ts";
 import { type Complaint, isLeftOpen } from "./texts.ts";
@@ -115,7 +116,10 @@ function drawingWith<Drawing>(
 	return (source) => mermaid.render(nameOf(source), source);
 }
 
-/** The kind of diagram a source is, and the source, its kind named as Mermaid names it. */
+/**
+ * The kind of diagram a source is, and the source, the title in its front
+ * matter and the name of its kind written as Mermaid reads them.
+ */
 function kindOf(
 	source: string,
 	mermaid: Pick<MermaidLike, "detectType">,
@@ -123,11 +127,12 @@ function kindOf(
 	try {
 		return { kind: mermaid.detectType(source), text: source };
 	} catch (error) {
-		const text = named(source);
-		if (text === source) {
+		const text = named(withSoundTitle(source, complaintsIn(error)));
+		try {
+			return { kind: mermaid.detectType(text), text };
+		} catch {
 			throw error;
 		}
-		return { kind: mermaid.detectType(text), text };
 	}
 }
 

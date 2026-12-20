@@ -10,7 +10,16 @@
 // unreadable.
 
 import * as arrange from "./arrange.ts";
-import { coded, type Complaint, contentOf, isLeftOpen, lineOf, quoted } from "./texts.ts";
+import { flowchart, mindmap } from "./boxes.ts";
+import {
+	coded,
+	type Complaint,
+	contentOf,
+	isLeftOpen,
+	lineOf,
+	quoted,
+	unwrapped,
+} from "./texts.ts";
 
 /**
  * The line with what stands between its `syntax` in quotes, numbers aside.
@@ -24,57 +33,6 @@ function quotedBetween(line: string, syntax: RegExp): string {
 			i % 2 === 1 || /^[\s\d.-]*$/u.test(part) ? part : part.replace(/\S.*$/u, quoted),
 		)
 		.join("");
-}
-
-/**
- * What makes a box of a text, in a flowchart and in a mindmap. The longer ones
- * come first: `((` is not a `(` with another one in its text.
- */
-const FLOWCHART_BOXES = String.raw`((( ))) | (( )) | ([ ]) | ( ) | [[ ]] | [( )] | {{ }} | { } | [/ /] | [/ \] | [\ /] | [\ \] | [ ]`;
-const MINDMAP_BOXES = "(( )) | )) (( | ( ) | ) ( | {{ }} | [ ]";
-
-/** A pattern for a text in any of these boxes. */
-function boxed(boxes: string, text: string): string {
-	return boxes
-		.split(" | ")
-		.map((box) => box.replaceAll(/[^ ]/gu, String.raw`\$&`).replace(" ", `(${text})`))
-		.join("|");
-}
-
-/** A text whose own brackets and quotes are all in pairs. */
-const PAIRED = String.raw`(?:"[^"]*"|\([^()[\]{}]*\)|\[[^()[\]{}]*\]|\{[^()[\]{}]*\}|[^"()[\]{}])+?`;
-
-/**
- * The texts of a flowchart's line: in a box, up to the bracket after which the
- * box can be over, whatever is in between, and on an arrow.
- */
-const FLOWCHART_TEXT = new RegExp(
-	String.raw`(?<=[\p{L}\p{N}_])(?:${boxed(FLOWCHART_BOXES, PAIRED)}|${boxed(FLOWCHART_BOXES, ".+?")})` +
-		String.raw`(?=\s*(?:$|[;&]|:::|[<xo]?(?:--|==|-\.|~~~)))|\|([^|]+)\|`,
-	"gu",
-);
-
-const SUBGRAPH =
-	/^(?<keyword>\s*subgraph\s+)(?:(?<id>[\p{L}\p{N}_-]+\s*\[)(?<title>.+)(?<end>\]\s*)|(?<name>.+))$/u;
-
-function flowchart(line: string): string {
-	const { keyword, id = "", title, end = "", name = "" } = SUBGRAPH.exec(line)?.groups ?? {};
-	if (keyword !== undefined) {
-		return keyword + id + quoted(title ?? name) + end;
-	}
-	return line.replaceAll(FLOWCHART_TEXT, (whole: string, ...texts: (string | undefined)[]) => {
-		const text = texts.find((found) => found !== undefined) ?? "";
-		return whole.replace(text, () => quoted(text));
-	});
-}
-
-const MINDMAP_BOX = new RegExp(String.raw`^\s*[\w-]*(?:${boxed(MINDMAP_BOXES, PAIRED)})\s*$`, "u");
-
-/** A line of a mindmap is one text, with or without a box around it. */
-function mindmap(line: string): string {
-	const [, ...texts] = MINDMAP_BOX.exec(line) ?? [];
-	const text = texts.find(Boolean) ?? line;
-	return line.replace(text, () => coded(text, /["()[\]{}]/gu));
 }
 
 /**
@@ -94,6 +52,26 @@ const EMPTY_QUADRANT = /^\s*quadrant-[1-4]\s*(?:-+|"")?\s*$/u;
 
 /** A direction joined to the name of an XY chart. */
 const JOINED_DIRECTION = /^(?<name>\s*xychart(?:-beta)?)-(?=(?:horizontal|vertical)\s*$)/u;
+
+/** A title written as in front matter, with a colon that Mermaid does not take in the body of a diagram. */
+const TITLE_COLON =
+	/^(?<word>\s*(?:(?:pie|xychart(?:-beta)?)\s+(?:(?:showData|horizontal|vertical)\s+)?)?title)\s*:\s*(?<title>\S.*?)\s*$/u;
+
+/** The mending of a kind's lines, with that of a title before it: it loses the colon and the quotes that came with it. */
+function withTitle(
+	mended: (line: string) => string | undefined,
+	written: (title: string) => string = unwrapped,
+): (line: string) => string | undefined {
+	return (line) => {
+		const { word, title } = TITLE_COLON.exec(line)?.groups ?? {};
+		return word === undefined || title === undefined ? mended(line) : `${word} ${written(title)}`;
+	};
+}
+
+/** The name of a section with its colons written as their codes. */
+function section(line: string): string {
+	return /^\s*section\s/u.test(line) ? coded(line, /:/gu) : line;
+}
 
 /** A point of a quadrant chart without the brackets around its place. */
 const BARE_POINT = /(?<=:\s*)[\d.]+\s*,\s*[\d.]+(?=\s*$)/u;
@@ -160,26 +138,42 @@ interface Rules {
 const KINDS: Record<string, Rules | undefined> = {
 	"flowchart-v2": { mended: flowchart, arranged: arrange.flowchart },
 	quadrantChart: {
-		mended: (line) =>
+		mended: withTitle((line) =>
 			EMPTY_QUADRANT.test(line)
 				? undefined
 				: quotedBetween(
 						line.replace(BARE_POINT, "[$&]"),
 						/(?<syntax>^\s*(?:[xy]-axis|quadrant-\d)\s+|\s*-->\s*|\s*:\s*\[.*$)/u,
 					),
+		),
+		misread: TITLE_COLON,
 	},
+	pie: { mended: withTitle((line) => line), misread: TITLE_COLON },
 	xychart: {
-		mended: (line) =>
-			JOINED_DIRECTION.test(line)
-				? line.replace(JOINED_DIRECTION, "$<name> ")
-				: quotedBetween(
-						line,
-						/^\s*title\s/u.test(line)
-							? /(?<syntax>^\s*title\s+)/u
-							: /(?<syntax>^\s*(?:[xy]-axis|bar|line)\s+|\s*-?[\d.]+\s*-->.*$|\s*[[\],]\s*)/u,
-					),
+		mended: withTitle(
+			(line) =>
+				JOINED_DIRECTION.test(line)
+					? line.replace(JOINED_DIRECTION, "$<name> ")
+					: quotedBetween(
+							line,
+							/^\s*title\s/u.test(line)
+								? /(?<syntax>^\s*title\s+)/u
+								: /(?<syntax>^\s*(?:[xy]-axis|bar|line)\s+|\s*-?[\d.]+\s*-->.*$|\s*[[\],]\s*)/u,
+						),
+			quoted,
+		),
 	},
-	timeline: { mended: (line) => coded(line, /(?<=\d):(?=\d\d)/gu) },
+	// A section's name is over at its first colon, and what follows is an event of
+	// the period above. `title: Tea` is a period named "title".
+	timeline: {
+		mended: withTitle((line) => coded(section(line), /(?<=\d):(?=\d\d)/gu)),
+		misread: /^\s*(?:section\s.*:|title\s*:\s*\S)/u,
+	},
+	// `title: Tea` is a task here, as `title: 3: Ann` is meant to be one.
+	journey: {
+		mended: withTitle(section),
+		misread: /^\s*title\s*:\s*(?!\d+\s*(?::|$))\S/u,
+	},
 	// Of `Costs (2026)` only "2026" is left, in a round box: before its first
 	// bracket is more than the one word that can name a box.
 	mindmap: {
@@ -187,10 +181,11 @@ const KINDS: Record<string, Rules | undefined> = {
 		misread: /^\s*(?!\s|::|[\w-]*[([{)]).*[([{].*[^"][)\]}]\s*$/u,
 	},
 	// Of the task `Draft: text` only "Draft" is left. A task's name is over at the
-	// colon that has a space before it.
+	// colon that has a space before it. `title: Tea` is a task here that Mermaid
+	// complains of, and one with dates is drawn as it was meant.
 	gantt: {
-		mended: (line) => line.replace(/^.*?\S(?=\s+:)/u, (name) => coded(name, /:/gu)),
-		misread: /:.*\s:/u,
+		mended: withTitle((line) => line.replace(/^.*?\S(?=\s+:)/u, (name) => coded(name, /:/gu))),
+		misread: /:.*\s:|^\s*title\s+:/u,
 	},
 	// Of the message `See #7` only "See" is left: a `#` begins a comment there,
 	// if not a colour.
@@ -210,11 +205,13 @@ const KINDS: Record<string, Rules | undefined> = {
 	stateDiagram: { arranged: arrange.state },
 	requirement: { mended: requirement, arranged: arrange.requirement },
 	packet: {
-		mended: (line) =>
+		mended: withTitle((line) =>
 			line.replace(
 				/^(?<bits>\s*(?:\d+(?:\s*-\s*\d+)?|\+\d+)\s*:\s*)(?<text>[^"\s].*)$/u,
 				(_whole, bits: string, text: string) => bits + quoted(text),
 			),
+		),
+		misread: TITLE_COLON,
 	},
 	// Of `B -->|No| C` a box "|No|" is made.
 	block: { mended: block, misread: /(?:-->|---|==>|-\.->)\s*\|/u },
@@ -225,7 +222,11 @@ const KINDS: Record<string, Rules | undefined> = {
 				.replaceAll(/"(?:[^"]|"")*"|\s*,\s*/gu, (part) => (part.startsWith('"') ? part : ",")),
 		arranged: arrange.sankey,
 	},
-	treemap: { arranged: arrange.treemap },
+	treemap: {
+		mended: withTitle((line) => line),
+		misread: TITLE_COLON,
+		arranged: arrange.treemap,
+	},
 	// Of the card `Ship (today)` only "today" is left, as in a mindmap.
 	kanban: {
 		mended: (line) => (CARD_SYNTAX.test(line) ? line : coded(line, /["(){}]/gu)),
@@ -266,7 +267,7 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 		lines
 			.flatMap((line, i) => {
 				const text = contentOf(line);
-				if (!wrong.has(i) && !(i > start && misread?.test(text) === true)) {
+				if (!wrong.has(i) && !(i >= start && misread?.test(text) === true)) {
 					return [line];
 				}
 				const written = mended === undefined ? text : mended(text);

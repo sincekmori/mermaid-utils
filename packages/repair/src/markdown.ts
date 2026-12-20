@@ -16,7 +16,7 @@ import { contentOf, lineEndOf } from "./texts.ts";
 
 /** The first line of a diagram, which names its kind. */
 const FIRST_LINE =
-	/(?:(?:graph|flowchart) +(?:TB|TD|BT|RL|LR)\b.*|(?:sequence|class|state|er)Diagram(?:-v2)?|quadrantChart|gantt|mindmap|timeline|journey|gitGraph:?|pie(?: showData)?(?: title .*)?|xychart(?:-beta)?(?: horizontal)?) *\r?\n/u;
+	/(?:(?:graph|flowchart) +(?:TB|TD|BT|RL|LR)\b.*|(?:sequence|class|state|er)Diagram(?:-v2)?|quadrantChart|gantt|mindmap|timeline|journey|gitGraph:?|pie(?: showData)?(?: title\b.*)?|xychart(?:-beta)?(?: horizontal)?) *\r?\n/u;
 
 /**
  * Front matter as Mermaid reads it, by the keys it knows. Mermaid draws a
