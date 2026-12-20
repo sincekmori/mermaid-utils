@@ -5,8 +5,10 @@
 // the result, so the drawing is part of the repair, and what was drawn is
 // handed back: nothing has to be drawn a second time to be shown.
 
-import { type Complaint, mend, named } from "./mend.ts";
-import { closed, isLeftOpen, wholeLines } from "./unfinished.ts";
+import { named } from "./kind.ts";
+import { mend } from "./mend.ts";
+import { type Complaint, isLeftOpen } from "./texts.ts";
+import { closed, wholeLines } from "./unfinished.ts";
 
 /**
  * What is used of Mermaid, which the caller brings: the object `createMermaid()`
@@ -180,11 +182,11 @@ async function repairDiagram<Drawing>(
 				text = closed(text, leftOpen);
 				open = false;
 			}
-			// A block left open is no slip of a text: its line is not mended for it.
+			// While the text is being written, a block left open is no slip at all.
 			text = mend(
 				text,
 				kind,
-				complaints.filter((complaint) => !isLeftOpen(complaint)),
+				unfinished ? complaints.filter((complaint) => !isLeftOpen(complaint)) : complaints,
 			);
 		}
 	} catch (error) {

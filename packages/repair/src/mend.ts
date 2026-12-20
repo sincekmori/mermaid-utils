@@ -9,62 +9,8 @@
 // boxes and its arrows, is not guessed at: one that is wrong there stays
 // unreadable.
 
-/** A place in a source that Mermaid complained of: one of the `diagnostics` of the error it throws. */
-interface Complaint {
-	range: { start: number };
-	/** Mermaid's name for what is wrong there. */
-	code?: string;
-}
-
-/**
- * A line of a source split at `\n`, without the carriage return that ends it
- * where the line ends of Windows are used.
- */
-function contentOf(line: string): string {
-	return line.replace(/\r$/u, "");
-}
-
-/** The line end of a text: Windows's, or the one of everywhere else. */
-function lineEndOf(text: string): string {
-	return text.includes("\r\n") ? "\r\n" : "\n";
-}
-
-/** The names of the kinds of diagram, by their letters alone. */
-const NAMES = new Map(
-	"graph flowchart sequenceDiagram classDiagram stateDiagram erDiagram quadrantChart gantt mindmap timeline journey gitGraph pie xychart"
-		.split(" ")
-		.map((name) => [name.toLowerCase(), name]),
-);
-
-/** What names the kind of a diagram: the first word below its front matter, its `%%` lines and empty ones. */
-const NAME =
-	/^(?<above>(?:---[ \t]*\r?\n[^]*?\n---[ \t]*\r?\n)?(?:[ \t]*(?:%%.*)?\r?\n)*[ \t]*)(?<name>[a-z-]+?)(?<version>-v2|-beta)?(?![\w-])/iu;
-
-/**
- * The source with the kind of its diagram named as Mermaid names it, where the
- * name is that one but for its hyphens and capitals: `quadrant-chart`.
- */
-function named(source: string): string {
-	const { above = "", name = "", version = "" } = NAME.exec(source)?.groups ?? {};
-	const known = NAMES.get(name.replaceAll("-", "").toLowerCase());
-	return known === undefined
-		? source
-		: above + known + version.toLowerCase() + source.slice((above + name + version).length);
-}
-
-/** The text in quotes, where any character is a character. */
-function quoted(text: string): string {
-	const bare = text.trim().replace(/^"(?<inside>.*)"$/u, "$<inside>");
-	return `"${bare.replaceAll(/\\?"/gu, "#quot;")}"`;
-}
-
-/**
- * The text with some of its characters written as their codes, for where
- * Mermaid knows no quotes.
- */
-function coded(text: string, characters: RegExp): string {
-	return text.replaceAll(characters, (character) => `#${character.codePointAt(0)};`);
-}
+import * as arrange from "./arrange.ts";
+import { coded, type Complaint, contentOf, isLeftOpen, lineOf, quoted } from "./texts.ts";
 
 /**
  * The line with what stands between its `syntax` in quotes, numbers aside.
@@ -108,31 +54,6 @@ const FLOWCHART_TEXT = new RegExp(
 	"gu",
 );
 
-/** A title in the body of a flowchart, as other kinds of diagram have it. */
-const TITLE = /^\s*title:\s*(?:"(?<inside>[^"]+)"|(?<bare>\S.*?))\s*$/u;
-
-/**
- * The flowchart with the title that Mermaid complained of moved to the front
- * matter, the one place where a flowchart can have it. Below a subgraph the
- * title may be that one's, and stays. Where the front matter has a title,
- * Mermaid refuses the second one, so that neither is lost.
- */
-function titledAbove(source: string, wrong: ReadonlySet<number>): string {
-	const lines = source.split("\n");
-	const i = lines.findIndex((line, at) => wrong.has(at) && TITLE.test(line));
-	const { inside, bare } = TITLE.exec(lines[i] ?? "")?.groups ?? {};
-	const title = inside ?? bare;
-	if (title === undefined || lines.slice(0, i).some((line) => /^\s*subgraph\b/u.test(line))) {
-		return source;
-	}
-	const lineEnd = lineEndOf(source);
-	const body = lines.toSpliced(i, 1).join("\n");
-	const entry = `title: ${JSON.stringify(title)}${lineEnd}`;
-	return body.startsWith("---")
-		? body.replace("\n", () => `\n${entry}`)
-		: `---${lineEnd}${entry}---${lineEnd}${body}`;
-}
-
 const SUBGRAPH =
 	/^(?<keyword>\s*subgraph\s+)(?:(?<id>[\p{L}\p{N}_-]+\s*\[)(?<title>.+)(?<end>\]\s*)|(?<name>.+))$/u;
 
@@ -174,24 +95,76 @@ const EMPTY_QUADRANT = /^\s*quadrant-[1-4]\s*(?:-+|"")?\s*$/u;
 /** A direction joined to the name of an XY chart. */
 const JOINED_DIRECTION = /^(?<name>\s*xychart(?:-beta)?)-(?=(?:horizontal|vertical)\s*$)/u;
 
+/** A point of a quadrant chart without the brackets around its place. */
+const BARE_POINT = /(?<=:\s*)[\d.]+\s*,\s*[\d.]+(?=\s*$)/u;
+
+/**
+ * A line of a requirement diagram: the names in it in quotes where they are
+ * more than a plain word, and the text of a field always.
+ */
+function requirement(line: string): string {
+	return line
+		.replace(
+			/^(?<kind>\s*(?:\w*requirement|element|designConstraint)\s+)(?<name>[^"{]+?)(?=\s*(?::::\w+\s*)?\{)/iu,
+			(_whole, kind: string, name: string) => kind + arrange.nameOf(name),
+		)
+		.replace(
+			/^(?<field>\s*(?:id|text|type|docref)\s*:\s*)(?<text>[^"\s].*)$/iu,
+			(_whole, field: string, text: string) => field + quoted(text),
+		)
+		.replace(
+			/^(?<indent>\s*)(?<from>[^"]+?)(?=\s+(?:-\s+\w+\s+->|<-\s+\w+\s+-)\s)/u,
+			(_whole, indent: string, from: string) => indent + arrange.nameOf(from),
+		)
+		.replace(/(?<=\s(?:-\s+\w+\s+->|<-\s+\w+\s+-)\s+)(?<to>[^"\s][^"]*?)(?=\s*$)/u, (to) =>
+			arrange.nameOf(to),
+		);
+}
+
+/** The arrows of a block diagram, each in two parts with the place for a text between them. */
+const ARROWS: Record<string, string> = {
+	"-->": "-- -->",
+	"---": "-- ---",
+	"==>": "== ==>",
+	"-.->": "-. .->",
+};
+
+/**
+ * A line of a block diagram with the text of an arrow where Mermaid has it, not
+ * between bars as in a flowchart, and the text of a block in its box, not behind
+ * its width.
+ */
+function block(line: string): string {
+	return line
+		.replaceAll(
+			/"[^"]*"|(?<arrow>-->|---|==>|-\.->)\s*\|(?<text>[^|]+)\|/gu,
+			(whole: string, arrow: string | undefined, text: string) =>
+				arrow === undefined ? whole : (ARROWS[arrow] ?? "").replace(" ", () => ` ${quoted(text)} `),
+		)
+		.replaceAll(/(?<=^|\s)(?<id>\w+)(?<width>:\d+)\s+(?<text>"[^"]*")/gu, "$<id>[$<text>]$<width>");
+}
+
+/** What makes a card of a kanban board more than a text: an id with a box, or what is said of it. */
+const CARD_SYNTAX = /\[|@\{/u;
+
 interface Rules {
 	/** A line with its texts written as Mermaid needs them, or nothing for one that is left out. */
-	mended: (line: string) => string | undefined;
+	mended?: (line: string) => string | undefined;
 	/** The lines Mermaid misreads without a word. */
 	misread?: RegExp;
-	/** The source with a line that Mermaid complained of where it belongs, if that is elsewhere. */
-	moved?: (source: string, wrong: ReadonlySet<number>) => string;
+	/** The mending that takes more than a line. */
+	arranged?: arrange.Arrange;
 }
 
 /** The kinds of diagram a slip was seen in, by Mermaid's names for them. */
 const KINDS: Record<string, Rules | undefined> = {
-	"flowchart-v2": { mended: flowchart, moved: titledAbove },
+	"flowchart-v2": { mended: flowchart, arranged: arrange.flowchart },
 	quadrantChart: {
 		mended: (line) =>
 			EMPTY_QUADRANT.test(line)
 				? undefined
 				: quotedBetween(
-						line,
+						line.replace(BARE_POINT, "[$&]"),
 						/(?<syntax>^\s*(?:[xy]-axis|quadrant-\d)\s+|\s*-->\s*|\s*:\s*\[.*$)/u,
 					),
 	},
@@ -224,6 +197,40 @@ const KINDS: Record<string, Rules | undefined> = {
 	sequence: {
 		mended: sequence,
 		misread: /^(?!\s*(?:#|%%|rect\b|box\b)).*#(?!\w+;)/u,
+		arranged: arrange.sequence,
+	},
+	// A member is over at its second colon: `Day : 09:30`.
+	classDiagram: {
+		mended: (line) =>
+			line.replace(
+				/^(?<head>(?:[^":]|"[^"]*")*:(?!:))(?<text>.*)$/u,
+				(_whole, head: string, text: string) => head + coded(text, /:/gu),
+			),
+	},
+	stateDiagram: { arranged: arrange.state },
+	requirement: { mended: requirement, arranged: arrange.requirement },
+	packet: {
+		mended: (line) =>
+			line.replace(
+				/^(?<bits>\s*(?:\d+(?:\s*-\s*\d+)?|\+\d+)\s*:\s*)(?<text>[^"\s].*)$/u,
+				(_whole, bits: string, text: string) => bits + quoted(text),
+			),
+	},
+	// Of `B -->|No| C` a box "|No|" is made.
+	block: { mended: block, misread: /(?:-->|---|==>|-\.->)\s*\|/u },
+	sankey: {
+		mended: (line) =>
+			line
+				.trim()
+				.replaceAll(/"(?:[^"]|"")*"|\s*,\s*/gu, (part) => (part.startsWith('"') ? part : ",")),
+		arranged: arrange.sankey,
+	},
+	treemap: { arranged: arrange.treemap },
+	// Of the card `Ship (today)` only "today" is left, as in a mindmap.
+	kanban: {
+		mended: (line) => (CARD_SYNTAX.test(line) ? line : coded(line, /["(){}]/gu)),
+		misread: /^\s*(?!\s|[\w-]*\()[^[\]{}]*\(.*\)\s*$/u,
+		arranged: arrange.kanban,
 	},
 };
 
@@ -236,13 +243,17 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 	if (!rules) {
 		return source;
 	}
-	const { mended, misread, moved } = rules;
+	const { mended, misread, arranged } = rules;
+	// A block left open is no slip of a text: its line is not mended for it.
 	const wrong = new Set(
-		complaints.map(({ range }) => source.slice(0, range.start).split("\n").length - 1),
+		complaints
+			.filter((complaint) => !isLeftOpen(complaint))
+			.map((complaint) => lineOf(source, complaint)),
 	);
-	const rearranged = moved?.(source, wrong) ?? source;
+	const rearranged = arranged?.(source, wrong, complaints) ?? source;
 	if (rearranged !== source) {
-		return rearranged;
+		// The complaints are of lines that stand elsewhere now.
+		return mend(rearranged, kind);
 	}
 	const lines = source.split("\n");
 	// Above the line that names its kind, a diagram has its settings, such as
@@ -258,7 +269,7 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 				if (!wrong.has(i) && !(i > start && misread?.test(text) === true)) {
 					return [line];
 				}
-				const written = mended(text);
+				const written = mended === undefined ? text : mended(text);
 				return written === undefined ? [] : [written + line.slice(text.length)];
 			})
 			.join("\n")
@@ -267,5 +278,4 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 	);
 }
 
-export { contentOf, lineEndOf, mend, named };
-export type { Complaint };
+export { mend };

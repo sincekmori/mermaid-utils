@@ -6,14 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { repairDiagram } from "../src/index.ts";
-import { mermaid } from "./helpers/mermaid.ts";
-
-/** The source that is drawn for this one, if any is. */
-async function drawnAs(source: string): Promise<string | undefined> {
-	const repair = await repairDiagram(source, { mermaid });
-	return repair.ok ? repair.source : undefined;
-}
+import { drawnAs } from "./helpers/mermaid.ts";
 
 describe("the name of a kind of diagram", () => {
 	it.for([

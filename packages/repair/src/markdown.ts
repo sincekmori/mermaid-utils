@@ -12,7 +12,7 @@ import {
 	type RenderOptions,
 	repairDiagram,
 } from "./diagram.ts";
-import { contentOf, lineEndOf } from "./mend.ts";
+import { contentOf, lineEndOf } from "./texts.ts";
 
 /** The first line of a diagram, which names its kind. */
 const FIRST_LINE =

@@ -283,21 +283,126 @@ A Gantt chart, with a colon in the name of a task:
      Build :after a1, 10d
 ```
 
+A treemap, with names that lack their quotes and the total of an entry that its parts add up to:
+
+```diff
+ treemap
+-    section Budget
+-        Travel (2027): 30
+-            Trains: 20
+-            Hotels: 10
++    "Budget"
++        "Travel (2027)"
++            "Trains": 20
++            "Hotels": 10
+```
+
+A Sankey diagram, with spaces around its fields and the total of a node that its flows add up to:
+
+```diff
+ sankey-beta
+-    "Budget", 30
+-    "Budget", "Trains", 20
+-    "Budget", "Hotels", 10
++"Budget","Trains",20
++"Budget","Hotels",10
+```
+
+A requirement diagram, with a name and a text that lack their quotes, and a relation that names requirements by their ids:
+
+```diff
+ requirementDiagram
+-    requirement 予算 {
++    requirement "予算" {
+         id: 1
+-        text: cost <= 30
++        text: "cost <= 30"
+     }
+     requirement trip {
+         id: 2
+     }
+-    2 - satisfies -> 1
++    trip - satisfies -> "予算"
+```
+
+A packet, with a label that lacks its quotes:
+
+```diff
+ packet
+-0-15: Source port (UDP)
++0-15: "Source port (UDP)"
+```
+
+A block diagram, with a text behind the width of its block and one between the bars of a flowchart's arrow:
+
+```diff
+ block
+-    a:2 "Pack" b
+-    a -->|today| b
++    a["Pack"]:2 b
++    a -- "today" --> b
+```
+
+A sequence diagram, with the `break` of a program, and a state diagram, with a hyphen in the name of a state:
+
+```diff
+ sequenceDiagram
+     loop Every day
+         Ann->>Ben: Any news?
+-        break
+     end
+```
+
+```diff
+ stateDiagram-v2
++	state "On-call" as On_call
+-    Alert --> On-call: page
++    Alert --> On_call: page
+```
+
+A class diagram, with a colon in a member:
+
+```diff
+ classDiagram
+-    Day : 09:30 kickoff
++    Day : 09#58;30 kickoff
+```
+
+A kanban board, written with words that Mermaid has in other diagrams and takes for cards here:
+
+```diff
++---
++title: "Launch"
++---
+ kanban
+-    board
+-        title Launch
+-        section To do
+-            Design | Review (legal)
++	To do
++		Design
++		Review #40;legal#41;
+```
+
 A flowchart has its title in front matter alone.
 Where there is a title already, the one in the body stays and the diagram is refused, so that neither is lost.
+The title of a kanban board is kept in front matter too, though Mermaid shows none with a board.
+
+A total is left out only where the parts add up to it: Mermaid adds them up itself.
+Where they add up to something else, the diagram comes back with `ok: false`, as it was given.
 
 Where Mermaid takes no quotes, a character is written as its code, such as `#58;` for a colon, and Mermaid draws the character itself.
 Mermaid refuses most of these with an error that names the lines, and only those lines are rewritten.
 Where one repair uncovers the next slip, the diagram is drawn again, until it draws or nothing is left to mend.
 
-Three of them Mermaid draws without a word, with a part of the text missing: the brackets in a mindmap, the colon in a Gantt task, the `#` in a message.
+Some of them Mermaid draws without a word, but not as they were meant: the brackets in a mindmap or a kanban card, the colon in a Gantt task, the `#` in a message, the bars in a block diagram, the total in a treemap, the ids in a relation, the words of a kanban board.
 Lines of that shape are mended before anything is drawn.
 
 What is not repaired:
 
 - What a diagram says, as opposed to how its texts are written: an arrow to nowhere, a keyword Mermaid does not know, a missing `end` in a diagram that is written to its end.
   Such a diagram comes back with `ok: false`, as it was given.
-- The texts of diagrams of other kinds, such as class, state or ER diagrams.
+- The texts of diagrams of other kinds, such as ER diagrams, pie charts or journeys.
   They are drawn once and come back as they are, unless `unfinished` closes their blocks.
 
 ## License

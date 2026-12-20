@@ -3,7 +3,8 @@
 
 import { describe, expect, it } from "vitest";
 
-import { type Complaint, mend } from "../src/mend.ts";
+import { mend } from "../src/mend.ts";
+import type { Complaint } from "../src/texts.ts";
 
 /** A complaint about the place where `text` begins in `source`. */
 function complaintAt(source: string, text: string): Complaint {

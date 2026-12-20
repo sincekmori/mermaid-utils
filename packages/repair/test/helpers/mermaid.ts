@@ -5,6 +5,8 @@
 
 import { createMermaid } from "mermaid";
 
+import { repairDiagram } from "../../src/index.ts";
+
 const mermaid = createMermaid();
 
 /** Mermaid's drawing as a caller's own function, with the sources it was asked to draw. */
@@ -30,4 +32,10 @@ async function draws(source: string): Promise<boolean> {
 	}
 }
 
-export { counted, draws, mermaid };
+/** The source that is drawn for this one, if any is. */
+async function drawnAs(source: string): Promise<string | undefined> {
+	const repair = await repairDiagram(source, { mermaid });
+	return repair.ok ? repair.source : undefined;
+}
+
+export { counted, drawnAs, draws, mermaid };
