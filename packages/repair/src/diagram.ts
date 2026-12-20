@@ -5,7 +5,7 @@
 // the result, so the drawing is part of the repair, and what was drawn is
 // handed back: nothing has to be drawn a second time to be shown.
 
-import { type Complaint, mend } from "./mend.ts";
+import { type Complaint, mend, named } from "./mend.ts";
 import { closed, isLeftOpen, wholeLines } from "./unfinished.ts";
 
 /**
@@ -113,6 +113,22 @@ function drawingWith<Drawing>(
 	return (source) => mermaid.render(nameOf(source), source);
 }
 
+/** The kind of diagram a source is, and the source, its kind named as Mermaid names it. */
+function kindOf(
+	source: string,
+	mermaid: Pick<MermaidLike, "detectType">,
+): { kind: string; text: string } {
+	try {
+		return { kind: mermaid.detectType(source), text: source };
+	} catch (error) {
+		const text = named(source);
+		if (text === source) {
+			throw error;
+		}
+		return { kind: mermaid.detectType(text), text };
+	}
+}
+
 /**
  * Repair a diagram: draw its source, the lines Mermaid would misread mended,
  * and mend what Mermaid complains of until it is drawn or nothing is left to
@@ -146,8 +162,8 @@ async function repairDiagram<Drawing>(
 		}
 	};
 	try {
-		const kind = options.mermaid.detectType(given);
-		let text = mend(given, kind);
+		const { kind, text: first } = kindOf(given, options.mermaid);
+		let text = mend(first, kind);
 		// Where the first text is not the source as it was given, that one is drawn last.
 		const rounds = text === given ? ROUNDS : ROUNDS - 1;
 		// The blocks left open are closed once: Mermaid names all of them at once.

@@ -12,7 +12,7 @@ import {
 	type RenderOptions,
 	repairDiagram,
 } from "./diagram.ts";
-import { contentOf } from "./mend.ts";
+import { contentOf, lineEndOf } from "./mend.ts";
 
 /** The first line of a diagram, which names its kind. */
 const FIRST_LINE =
@@ -46,11 +46,6 @@ const BARE_DIAGRAM = new RegExp(
 
 /** A fence, or what may be one: a text with a fence says itself what is a diagram. */
 const FENCE = /```|^ {0,3}~~~/mu;
-
-/** The line end of a text: Windows's, or the one of everywhere else. */
-function lineEndOf(text: string): string {
-	return text.includes("\r\n") ? "\r\n" : "\n";
-}
 
 /**
  * The text with the fence its diagram may lack. One that is never closed

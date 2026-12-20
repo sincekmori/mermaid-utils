@@ -188,10 +188,14 @@ const repair = await repairDiagram(written, { mermaid, unfinished: true });
 
 Each diff is a diagram as a model wrote it, and as mermaid-repair hands it back.
 
-A flowchart, with brackets in the text of a box, on an arrow and in the title of a subgraph:
+A flowchart, with a title in its body, and with brackets in the text of a box, on an arrow and in the title of a subgraph:
 
 ```diff
++---
++title: "From order to van"
++---
  flowchart TD
+-    title: From order to van
 -    A[Receive order (web)] --> B{In stock?}
 -    B -->|yes (ship today)| C[Pack and ship]
 +    A["Receive order (web)"] --> B{"In stock?"}
@@ -227,10 +231,11 @@ A timeline, with times of day:
 +    13#58;00 : Review
 ```
 
-An XY chart, with texts that lack their quotes:
+An XY chart, with its direction joined to its name and texts that lack their quotes:
 
 ```diff
- xychart-beta
+-xychart-beta-horizontal
++xychart-beta horizontal
 -    title Sales (2027)
 -    x-axis [Q1 (est), Q2, Q3]
 -    y-axis Revenue (k$) 0 --> 100
@@ -240,10 +245,11 @@ An XY chart, with texts that lack their quotes:
      bar [20, 45, 70]
 ```
 
-A quadrant chart, with a quadrant that has no label and a point whose name lacks its quotes:
+A quadrant chart, with a hyphen in its name, a quadrant that has no label and a point whose name lacks its quotes:
 
 ```diff
- quadrantChart
+-quadrant-chart
++quadrantChart
      x-axis Low effort --> High effort
      y-axis Low reach --> High reach
      quadrant-1 Do first
@@ -252,6 +258,7 @@ A quadrant chart, with a quadrant that has no label and a point whose name lacks
 +    "Blog (weekly)": [0.3, 0.6]
 ```
 
+The name of any kind is written as Mermaid writes it where only hyphens and capitals differ, such as `Mindmap` or `sequence-diagram`.
 Mermaid refuses a quadrant without a label, and draws it empty when its line is left out.
 
 A mindmap, with brackets in its texts:
@@ -275,6 +282,9 @@ A Gantt chart, with a colon in the name of a task:
 +    Phase 1#58; design :a1, 2027-01-04, 5d
      Build :after a1, 10d
 ```
+
+A flowchart has its title in front matter alone.
+Where there is a title already, the one in the body stays and the diagram is refused, so that neither is lost.
 
 Where Mermaid takes no quotes, a character is written as its code, such as `#58;` for a colon, and Mermaid draws the character itself.
 Mermaid refuses most of these with an error that names the lines, and only those lines are rewritten.

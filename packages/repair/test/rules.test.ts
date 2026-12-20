@@ -15,6 +15,25 @@ async function drawnAs(source: string): Promise<string | undefined> {
 	return repair.ok ? repair.source : undefined;
 }
 
+describe("the name of a kind of diagram", () => {
+	it.for([
+		["a hyphen", "quadrant-chart\n\tTea: [0.2, 0.7]", "quadrantChart\n\tTea: [0.2, 0.7]"],
+		["other capitals", "Mindmap\n\tTea", "mindmap\n\tTea"],
+		["a version", "state-diagram-v2\n\tA --> B", "stateDiagram-v2\n\tA --> B"],
+		[
+			"front matter above it",
+			"---\ntitle: T\n---\nGraph TD\n\tA",
+			"---\ntitle: T\n---\ngraph TD\n\tA",
+		],
+	])("is written as Mermaid has it, with %s", async ([, source, repaired]) => {
+		await expect(drawnAs(source)).resolves.toBe(repaired);
+	});
+
+	it("is left as it is where no kind has it but for hyphens and capitals", async () => {
+		await expect(drawnAs("tea-chart\n\tA --> B")).resolves.toBeUndefined();
+	});
+});
+
 describe("a flowchart", () => {
 	it.for([
 		"((( )))",
@@ -77,6 +96,27 @@ describe("a flowchart", () => {
 	});
 });
 
+describe("the title of a flowchart", () => {
+	it("goes to the front matter the flowchart lacks", async () => {
+		await expect(drawnAs("graph TD\n\ttitle: Tea: how\n\tA --> B")).resolves.toBe(
+			'---\ntitle: "Tea: how"\n---\ngraph TD\n\tA --> B',
+		);
+	});
+
+	it("goes to the front matter there is", async () => {
+		await expect(drawnAs("---\nconfig: {}\n---\ngraph TD\n\ttitle: Tea\n\tA")).resolves.toBe(
+			'---\ntitle: "Tea"\nconfig: {}\n---\ngraph TD\n\tA',
+		);
+	});
+
+	it.for([
+		["the front matter has one", "---\ntitle: Tea\n---\ngraph TD\n\ttitle: Milk\n\tA"],
+		["it may be a subgraph's", "graph TD\n\tsubgraph S\n\t\ttitle: Tea\n\t\tA\n\tend"],
+	])("stays where %s", async ([, source]) => {
+		await expect(drawnAs(source)).resolves.toBeUndefined();
+	});
+});
+
 describe("a quadrant chart", () => {
 	it.for([
 		["x-axis Low (cheap) --> High", 'x-axis "Low (cheap)" --> "High"'],
@@ -100,6 +140,12 @@ describe("a quadrant chart", () => {
 });
 
 describe("an XY chart", () => {
+	it("has its direction apart from its name", async () => {
+		await expect(drawnAs("xychart-horizontal\n\tbar [1]")).resolves.toBe(
+			"xychart horizontal\n\tbar [1]",
+		);
+	});
+
 	it("leaves its numbers without quotes", async () => {
 		await expect(
 			drawnAs("xychart-beta\n\tx-axis [Q1 (est), 2027, 2028]\n\tbar [1, 2, 3]"),

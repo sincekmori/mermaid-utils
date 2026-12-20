@@ -24,6 +24,34 @@ function contentOf(line: string): string {
 	return line.replace(/\r$/u, "");
 }
 
+/** The line end of a text: Windows's, or the one of everywhere else. */
+function lineEndOf(text: string): string {
+	return text.includes("\r\n") ? "\r\n" : "\n";
+}
+
+/** The names of the kinds of diagram, by their letters alone. */
+const NAMES = new Map(
+	"graph flowchart sequenceDiagram classDiagram stateDiagram erDiagram quadrantChart gantt mindmap timeline journey gitGraph pie xychart"
+		.split(" ")
+		.map((name) => [name.toLowerCase(), name]),
+);
+
+/** What names the kind of a diagram: the first word below its front matter, its `%%` lines and empty ones. */
+const NAME =
+	/^(?<above>(?:---[ \t]*\r?\n[^]*?\n---[ \t]*\r?\n)?(?:[ \t]*(?:%%.*)?\r?\n)*[ \t]*)(?<name>[a-z-]+?)(?<version>-v2|-beta)?(?![\w-])/iu;
+
+/**
+ * The source with the kind of its diagram named as Mermaid names it, where the
+ * name is that one but for its hyphens and capitals: `quadrant-chart`.
+ */
+function named(source: string): string {
+	const { above = "", name = "", version = "" } = NAME.exec(source)?.groups ?? {};
+	const known = NAMES.get(name.replaceAll("-", "").toLowerCase());
+	return known === undefined
+		? source
+		: above + known + version.toLowerCase() + source.slice((above + name + version).length);
+}
+
 /** The text in quotes, where any character is a character. */
 function quoted(text: string): string {
 	const bare = text.trim().replace(/^"(?<inside>.*)"$/u, "$<inside>");
@@ -80,6 +108,31 @@ const FLOWCHART_TEXT = new RegExp(
 	"gu",
 );
 
+/** A title in the body of a flowchart, as other kinds of diagram have it. */
+const TITLE = /^\s*title:\s*(?:"(?<inside>[^"]+)"|(?<bare>\S.*?))\s*$/u;
+
+/**
+ * The flowchart with the title that Mermaid complained of moved to the front
+ * matter, the one place where a flowchart can have it. Below a subgraph the
+ * title may be that one's, and stays. Where the front matter has a title,
+ * Mermaid refuses the second one, so that neither is lost.
+ */
+function titledAbove(source: string, wrong: ReadonlySet<number>): string {
+	const lines = source.split("\n");
+	const i = lines.findIndex((line, at) => wrong.has(at) && TITLE.test(line));
+	const { inside, bare } = TITLE.exec(lines[i] ?? "")?.groups ?? {};
+	const title = inside ?? bare;
+	if (title === undefined || lines.slice(0, i).some((line) => /^\s*subgraph\b/u.test(line))) {
+		return source;
+	}
+	const lineEnd = lineEndOf(source);
+	const body = lines.toSpliced(i, 1).join("\n");
+	const entry = `title: ${JSON.stringify(title)}${lineEnd}`;
+	return body.startsWith("---")
+		? body.replace("\n", () => `\n${entry}`)
+		: `---${lineEnd}${entry}---${lineEnd}${body}`;
+}
+
 const SUBGRAPH =
 	/^(?<keyword>\s*subgraph\s+)(?:(?<id>[\p{L}\p{N}_-]+\s*\[)(?<title>.+)(?<end>\]\s*)|(?<name>.+))$/u;
 
@@ -118,16 +171,21 @@ function sequence(line: string): string {
 /** A quadrant without a label, which Mermaid refuses. Without its line it is drawn just as empty. */
 const EMPTY_QUADRANT = /^\s*quadrant-[1-4]\s*(?:-+|"")?\s*$/u;
 
+/** A direction joined to the name of an XY chart. */
+const JOINED_DIRECTION = /^(?<name>\s*xychart(?:-beta)?)-(?=(?:horizontal|vertical)\s*$)/u;
+
 interface Rules {
 	/** A line with its texts written as Mermaid needs them, or nothing for one that is left out. */
 	mended: (line: string) => string | undefined;
 	/** The lines Mermaid misreads without a word. */
 	misread?: RegExp;
+	/** The source with a line that Mermaid complained of where it belongs, if that is elsewhere. */
+	moved?: (source: string, wrong: ReadonlySet<number>) => string;
 }
 
 /** The kinds of diagram a slip was seen in, by Mermaid's names for them. */
 const KINDS: Record<string, Rules | undefined> = {
-	"flowchart-v2": { mended: flowchart },
+	"flowchart-v2": { mended: flowchart, moved: titledAbove },
 	quadrantChart: {
 		mended: (line) =>
 			EMPTY_QUADRANT.test(line)
@@ -139,12 +197,14 @@ const KINDS: Record<string, Rules | undefined> = {
 	},
 	xychart: {
 		mended: (line) =>
-			quotedBetween(
-				line,
-				/^\s*title\s/u.test(line)
-					? /(?<syntax>^\s*title\s+)/u
-					: /(?<syntax>^\s*(?:[xy]-axis|bar|line)\s+|\s*-?[\d.]+\s*-->.*$|\s*[[\],]\s*)/u,
-			),
+			JOINED_DIRECTION.test(line)
+				? line.replace(JOINED_DIRECTION, "$<name> ")
+				: quotedBetween(
+						line,
+						/^\s*title\s/u.test(line)
+							? /(?<syntax>^\s*title\s+)/u
+							: /(?<syntax>^\s*(?:[xy]-axis|bar|line)\s+|\s*-?[\d.]+\s*-->.*$|\s*[[\],]\s*)/u,
+					),
 	},
 	timeline: { mended: (line) => coded(line, /(?<=\d):(?=\d\d)/gu) },
 	// Of `Costs (2026)` only "2026" is left, in a round box: before its first
@@ -176,10 +236,14 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 	if (!rules) {
 		return source;
 	}
-	const { mended, misread } = rules;
+	const { mended, misread, moved } = rules;
 	const wrong = new Set(
 		complaints.map(({ range }) => source.slice(0, range.start).split("\n").length - 1),
 	);
+	const rearranged = moved?.(source, wrong) ?? source;
+	if (rearranged !== source) {
+		return rearranged;
+	}
 	const lines = source.split("\n");
 	// Above the line that names its kind, a diagram has its settings, such as
 	// `sequence:`. The kind is compared as text: it is no pattern.
@@ -203,5 +267,5 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 	);
 }
 
-export { contentOf, mend };
+export { contentOf, lineEndOf, mend, named };
 export type { Complaint };
