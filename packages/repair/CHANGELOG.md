@@ -1,5 +1,11 @@
 # mermaid-repair
 
+## 0.2.4
+
+### Patch Changes
+
+- 6e877e6: A quadrant chart with a quadrant that has no label, such as `quadrant-4` or `quadrant-3 -`, is drawn: the line, which Mermaid refuses, is left out.
+
 ## 0.2.3
 
 ### Patch Changes
