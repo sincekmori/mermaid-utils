@@ -9,6 +9,9 @@ a model's diagram ──▶ mermaid-repair ──your Mermaid──▶ a source 
 You hand it a diagram's source, or a whole Markdown reply, together with the Mermaid your app already loads.
 It hands back the source as Mermaid draws it, and the drawing that showed so.
 
+If your app shows a diagram in the browser while the model is still writing it, as a chat does, start with [mermaid-stream](https://github.com/sincekmori/mermaid-utils/tree/main/packages/stream).
+It repairs the diagram with mermaid-repair, and shows it growing as it is written, without flicker.
+
 ## Why
 
 A model that writes Mermaid gets the diagram right and its punctuation wrong.
@@ -145,6 +148,9 @@ const { markdown, diagrams } = await repairMarkdown(reply, { repair });
 `repair` is also the place to load Mermaid only once a text has a diagram: it is not called for a text without one.
 
 ### A text that is still being written
+
+To show a diagram growing in the browser as the model writes it, use [mermaid-stream](https://github.com/sincekmori/mermaid-utils/tree/main/packages/stream).
+It draws with the `unfinished` option below, decides when to draw, and moves each drawing into the next.
 
 `withFence(text)` is the text with the opening fence it may lack, for showing a reply before it is complete.
 `repairMarkdown` calls it itself.
@@ -339,8 +345,8 @@ A requirement diagram, with a name and a text that lack their quotes, and a rela
 
 ```diff
  requirementDiagram
--    requirement 予算 {
-+    requirement "予算" {
+-    requirement Cost-cap {
++    requirement "Cost-cap" {
          id: 1
 -        text: cost <= 30
 +        text: "cost <= 30"
@@ -349,7 +355,7 @@ A requirement diagram, with a name and a text that lack their quotes, and a rela
          id: 2
      }
 -    2 - satisfies -> 1
-+    trip - satisfies -> "予算"
++    trip - satisfies -> "Cost-cap"
 ```
 
 A packet, with a label that lacks its quotes:

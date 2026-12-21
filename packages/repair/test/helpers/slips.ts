@@ -58,9 +58,9 @@ const REFUSED = [
 		].join("\n"),
 	},
 	{
-		slip: "non-ASCII text in a flowchart, as models write it in Japanese",
-		source: ["flowchart TD", "\t受付[受付 (平日のみ)] --> 確認{在庫あり?}", ""].join("\n"),
-		repaired: ["flowchart TD", '\t受付["受付 (平日のみ)"] --> 確認{"在庫あり?"}', ""].join("\n"),
+		slip: "brackets in a flowchart whose ids end in letters outside ASCII",
+		source: ["flowchart TD", "\tCafé[Café (weekdays)] --> Rosé{In stock?}", ""].join("\n"),
+		repaired: ["flowchart TD", '\tCafé["Café (weekdays)"] --> Rosé{"In stock?"}', ""].join("\n"),
 	},
 	{
 		slip: "a time and a semicolon in a message of a sequence diagram",

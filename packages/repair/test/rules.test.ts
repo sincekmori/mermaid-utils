@@ -87,7 +87,7 @@ describe("a flowchart", () => {
 
 	it.for([
 		["an id and a title in brackets", "S1 [Prep (day before)]", 'S1 ["Prep (day before)"]'],
-		["an id in another script", "準備 [準備 (前日まで)]", '準備 ["準備 (前日まで)"]'],
+		["an id with a letter outside ASCII", "Café [Café (closed)]", 'Café ["Café (closed)"]'],
 	])("has the title of a subgraph quoted, with %s", async ([, title, repaired]) => {
 		await expect(drawnAs(`flowchart TD\n\tsubgraph ${title}\n\t\tA --> B\n\tend`)).resolves.toBe(
 			`flowchart TD\n\tsubgraph ${repaired}\n\t\tA --> B\n\tend`,

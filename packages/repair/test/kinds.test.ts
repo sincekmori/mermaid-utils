@@ -67,12 +67,16 @@ describe("a diagram that is mended", () => {
 
 describe("a requirement diagram", () => {
 	it.for([
-		["a name", "requirement 茶 {\n\tid: 1\n}", 'requirement "茶" {\n\tid: 1\n}'],
+		[
+			"a name with a letter outside ASCII",
+			"requirement é {\n\tid: 1\n}",
+			'requirement "é" {\n\tid: 1\n}',
+		],
 		["a text", "requirement a {\n\ttext: x >= 1\n}", 'requirement a {\n\ttext: "x >= 1"\n}'],
 		[
 			"the names in a relation",
-			"element 茶 {\n}\nelement 水 {\n}\n茶 - traces -> 水",
-			'element "茶" {\n}\nelement "水" {\n}\n"茶" - traces -> "水"',
+			"element a-b {\n}\nelement é {\n}\na-b - traces -> é",
+			'element "a-b" {\n}\nelement "é" {\n}\n"a-b" - traces -> "é"',
 		],
 	])("has %s in quotes", async ([, body, repaired]) => {
 		await expect(drawnAs(`requirementDiagram\n${body}`)).resolves.toBe(
