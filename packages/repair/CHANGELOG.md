@@ -1,5 +1,11 @@
 # mermaid-repair
 
+## 0.2.8
+
+### Patch Changes
+
+- 3cc02c5: The README points to [mermaid-stream](https://github.com/sincekmori/mermaid-utils/tree/main/packages/stream) for a diagram that is shown while the model is still writing it.
+
 ## 0.2.7
 
 ### Patch Changes
