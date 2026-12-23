@@ -73,6 +73,38 @@ It hands back what `repairDiagram` hands back for it, and shows nothing for a di
 
 `stop` shows nothing more, such as when the diagram goes away before it is finished.
 
+### A diagram in a reply
+
+A reply is a Markdown text, and a diagram is a Mermaid code block in it, whose closing fence is not written yet while the model writes the diagram.
+`diagramsIn` of mermaid-repair has the diagrams of the reply as far as it is written, and says of each whether it is closed.
+Install mermaid-repair by its own name to import it.
+
+```ts
+import { diagramsIn } from "mermaid-repair";
+
+let finished = false;
+
+// Each time the model has written more of the reply, and once it has written all of it:
+function written(reply: string, done: boolean): void {
+  if (finished) {
+    return;
+  }
+  const [diagram] = diagramsIn(reply);
+  if (diagram === undefined) {
+    return;
+  }
+  if (diagram.closed || done) {
+    finished = true;
+    void stream.finish(diagram.source);
+  } else {
+    stream.write(diagram.source);
+  }
+}
+```
+
+A reply with more than one diagram takes a stream for each, by its place among them.
+See [A text that is still being written](https://github.com/sincekmori/mermaid-utils/tree/main/packages/repair#a-text-that-is-still-being-written) in mermaid-repair for what counts as a diagram and as closed.
+
 `show` gets each drawing to show, and the one shown before it.
 The same drawing can come again, when the model has written no whole line since.
 

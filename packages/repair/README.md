@@ -118,12 +118,26 @@ A diagram that cannot be drawn stays as it is.
 `diagrams` holds what became of each diagram, as `repairDiagram` hands it back, in the order they stand in the text.
 To show the text, show `diagrams[i].drawing` for its Mermaid block number `i`: there is nothing to draw again.
 
+A diagram is a Mermaid code block, and nothing else is: a text without one comes back as it is.
+
+`repairMarkdown` takes `mermaid` and `draw` as `repairDiagram` does.
+
+### A diagram without its fence
+
 Models leave the fence out at times.
-A diagram without one gets its fence, if Mermaid draws it, where the text ends in the diagram and has no other fence.
+With `bare: true`, a diagram without one is a diagram too, and gets its fence, if Mermaid draws it.
+
+```ts
+const { markdown, diagrams } = await repairMarkdown(reply, { mermaid, bare: true });
+```
+
+It is taken for one where the text ends in it and has no other fence.
 Above it the text may say something else, down to an empty line; below it there is nothing more.
 Front matter, directives such as `%%{init: …}%%`, comments and empty lines may stand above the diagram's first line, and the lines below that one are indented.
 
-`repairMarkdown` takes the options of `repairDiagram`, `draw` included.
+Such a diagram is known by what it looks like, and a text that is none can look like one.
+Mermaid draws nearly any indented lines below the word `timeline` or `mindmap`, so notes that stand below one of those words get a fence as well.
+Leave `bare` out where no text may be taken for a diagram by mistake.
 
 ### Keeping what was drawn
 
@@ -136,7 +150,10 @@ import { type DiagramRepair, repairDiagram, repairMarkdown } from "mermaid-repai
 
 const kept = new Map<string, Promise<DiagramRepair<RenderResult>>>();
 
-function repair(source: string): Promise<DiagramRepair<RenderResult>> {
+function repair(source: string, unfinished: boolean): Promise<DiagramRepair<RenderResult>> {
+  if (unfinished) {
+    return repairDiagram(source, { mermaid, unfinished });
+  }
   const diagram = kept.get(source) ?? repairDiagram(source, { mermaid });
   kept.set(source, diagram);
   return diagram;
@@ -145,22 +162,16 @@ function repair(source: string): Promise<DiagramRepair<RenderResult>> {
 const { markdown, diagrams } = await repairMarkdown(reply, { repair });
 ```
 
+`unfinished` says whether the diagram is still being written, as below: it is `false` for every diagram of a finished text.
+A diagram that is still being written is another text nearly every time, so nothing of it is kept.
+`streamDiagram` of mermaid-stream takes a `repair` of the same kind, so one function can keep the drawings of both.
+
 `repair` is also the place to load Mermaid only once a text has a diagram: it is not called for a text without one.
 
 ### A text that is still being written
 
 To show a diagram growing in the browser as the model writes it, use [mermaid-stream](https://github.com/sincekmori/mermaid-utils/tree/main/packages/stream).
 It draws with the `unfinished` option below, decides when to draw, and moves each drawing into the next.
-
-`withFence(text)` is the text with the opening fence it may lack, for showing a reply before it is complete.
-`repairMarkdown` calls it itself.
-
-````ts
-import { withFence } from "mermaid-repair";
-
-withFence("flowchart TD\n\tA --> B"); // "```mermaid\nflowchart TD\n\tA --> B"
-withFence("A flowchart has boxes."); // "A flowchart has boxes."
-````
 
 A diagram that is still being written is drawn as far as it goes with `unfinished: true`.
 
@@ -178,11 +189,40 @@ const repair = await repairDiagram(source, { mermaid, unfinished: true });
 `source` is what was drawn: the whole lines, repaired and closed.
 `ok: false` means that there is nothing to draw yet.
 A note or a quoted text that runs over several lines is not closed, and neither is front matter: the diagram waits for the model to close them.
-`repairMarkdown` does not take the option.
 
-A Markdown renderer may end the text of a code block with a line end of its own, as react-markdown does.
+A reply that is still being written ends in such a diagram for as long as the fence of its Mermaid code block is not closed.
+`repairMarkdown` takes `unfinished: true` for a text like that.
+
+```ts
+const { markdown, diagrams } = await repairMarkdown(replySoFar, { mermaid, unfinished: true });
+```
+
+- The diagram the text ends in, if its fence is not closed, is drawn as an unfinished one.
+  It stays in `markdown` as it is written so far: what was drawn of it is in `diagrams`.
+- Every other diagram is closed, and is repaired as in a finished text.
+- Half a closing fence, such as two of its three backticks, is no line of the diagram.
+- With `bare`, a diagram without its fence gets the fence that opens it, and none that closes it.
+
+Without `unfinished`, the text is taken to be written to its end: a diagram whose fence is never closed is repaired as a finished one.
+
+`diagramsIn(text)` is the diagrams of a text as they stand in it, not repaired: for each one its `source`, and whether it is `closed`.
+Use it to draw the diagrams yourself, such as each with a `streamDiagram` of its own.
+
+````ts
+import { diagramsIn } from "mermaid-repair";
+
+diagramsIn("The flow:\n\n```mermaid\nflowchart TD\n\tA --> B\n\tB --> C[Pa");
+// [{ source: "flowchart TD\n\tA --> B\n\tB --> C[Pa", closed: false }]
+````
+
+- A diagram is closed once its closing fence is written, or once the text goes on below it.
+  Only the one a text ends in can be not closed: draw that one as `unfinished` until it is closed or the text is written to its end.
+- The `source` of a diagram that is not closed ends with the line end of its last line if that line is written to its end, so `unfinished` tells a whole line from half of one.
+- A diagram without its fence is none here: `repairMarkdown` with `bare` gives it one.
+
+A Markdown renderer hides both: it hands on the text of a code block whether the block is closed or not, and may end it with a line end of its own, as react-markdown does.
 Passed on as it is, the half line the model is still writing is drawn as a whole one.
-Drop the last line of such a text before you pass it:
+Take the source from `diagramsIn`, or drop the last line of such a text before you pass it:
 
 ```ts
 // Up to the line end before the last one: the line that may still be half written is left out.

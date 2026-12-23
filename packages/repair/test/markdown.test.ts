@@ -4,30 +4,10 @@
 import type { RenderResult } from "mermaid";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
-import {
-	type DiagramRepair,
-	type MarkdownRepair,
-	repairDiagram,
-	repairMarkdown,
-	withFence,
-} from "../src/index.ts";
+import { type DiagramRepair, type MarkdownRepair, repairMarkdown } from "../src/index.ts";
+import { fenced, keeping, open, type Repair } from "./helpers/markdown.ts";
 import { counted, mermaid } from "./helpers/mermaid.ts";
-import { BEYOND_REPAIR, crlf, REPAIRED, SLIP, SOUND } from "./helpers/slips.ts";
-
-/** A diagram's source as a block of Mermaid code. */
-function fenced(source: string, fence = "```"): string {
-	return [`${fence}mermaid`, source, fence].join("\n");
-}
-
-/** A repair function of the caller's own that keeps what it has repaired. */
-function keeping(): (source: string) => Promise<DiagramRepair<RenderResult>> {
-	const kept = new Map<string, Promise<DiagramRepair<RenderResult>>>();
-	return (source) => {
-		const diagram = kept.get(source) ?? repairDiagram(source, { mermaid });
-		kept.set(source, diagram);
-		return diagram;
-	};
-}
+import { BEYOND_REPAIR, REPAIRED, SLIP, SOUND } from "./helpers/slips.ts";
 
 /** A repair function of the caller's own that knows one slip, and writes what it likes for it. */
 function swapping(source: string): DiagramRepair<undefined> {
@@ -35,84 +15,6 @@ function swapping(source: string): DiagramRepair<undefined> {
 		? { ok: true, source: "flowchart TD\n\tA --> B", changed: true, drawing: undefined }
 		: { ok: false, source, changed: false, error: undefined };
 }
-
-describe("the fence a diagram may lack", () => {
-	it("is given to a text that is a diagram's source and nothing else", () => {
-		expect(withFence(SLIP)).toBe(`\`\`\`mermaid\n${SLIP}`);
-	});
-
-	it("is given to a source that is still being written", () => {
-		expect(withFence("sequenceDiagram\n\tAnn->>Ben: Hel")).toBe(
-			"```mermaid\nsequenceDiagram\n\tAnn->>Ben: Hel",
-		);
-	});
-
-	it.for([
-		"graph TD",
-		"flowchart TB",
-		"flowchart TD",
-		"flowchart BT",
-		"flowchart RL",
-		"flowchart LR",
-		"sequenceDiagram",
-		"classDiagram",
-		"stateDiagram",
-		"stateDiagram-v2",
-		"erDiagram",
-		"quadrantChart",
-		"gantt",
-		"mindmap",
-		"timeline",
-		"journey",
-		"gitGraph",
-		"gitGraph:",
-		"pie",
-		"pie showData",
-		"pie title Pets",
-		"pie title: Pets",
-		"xychart",
-		"xychart-beta",
-		"xychart-beta horizontal",
-	])("is given to a diagram whose first line is %s", (first) => {
-		expect(withFence(`${first}\n\tA`)).toBe(`\`\`\`mermaid\n${first}\n\tA`);
-	});
-
-	it.for([
-		["front matter", "---\nconfig:\n  theme: forest\n---\nflowchart TD\n\tA"],
-		["a directive", "%%{init: {'theme': 'forest'}}%%\nflowchart TD\n\tA"],
-		[
-			"front matter, a comment and an empty line",
-			"---\ntitle: Steps\n---\n%% steps\n\nflowchart TD\n\tA",
-		],
-	])("is given to a diagram with %s above its first line", ([, source]) => {
-		expect(withFence(source)).toBe(`\`\`\`mermaid\n${source}`);
-	});
-
-	it.for([
-		["prose", "The plan has two steps.\n\n", "flowchart TD\n\tA"],
-		["prose and a directive", "The plan.\n\n", "%%{init: {}}%%\nflowchart TD\n\tA"],
-		["prose and front matter", "The plan.\n\n", "---\ntitle: Steps\n---\nflowchart TD\n\tA"],
-		["prose between two rules", "---\n\nThe plan.\n\n---\n\n", "flowchart TD\n\tA"],
-	])("is given to a diagram below %s, and to nothing above it", ([, above, source]) => {
-		expect(withFence(`${above}${source}`)).toBe(`${above}\`\`\`mermaid\n${source}`);
-	});
-
-	it.for([
-		["front matter that is not closed yet", "---\nconfig:\n  theme: forest\n"],
-		["front matter whose diagram has not begun yet", "---\nconfig:\n  theme: forest\n---\n"],
-		["front matter above prose", "---\ntitle: Plan\n---\nThe plan has two steps.\n"],
-		["a diagram right below a line of prose", "The plan:\nflowchart TD\n\tA"],
-		["prose", "A flowchart shows the steps.\nIt has two of them."],
-		["prose below a line that could begin a diagram", "flowchart TD\nis how a flowchart begins."],
-		["a first line alone", "flowchart TD\n"],
-		["a text with a fence", fenced(SLIP)],
-		["a diagram with a fence below it", "flowchart TD\n\tA --> B\n\t```"],
-		["a diagram in a fence of tildes", "~~~\n\nflowchart TD\n\tA"],
-		["a text with a diagram and more", `${SLIP}\n\nThat is the flow.`],
-	])("is not given to %s", ([, text]) => {
-		expect(withFence(text)).toBe(text);
-	});
-});
 
 describe("repairing the diagrams of a Markdown text", () => {
 	it("hands back a text without a diagram as it is, and asks for no repair", async () => {
@@ -247,37 +149,14 @@ describe("repairing the diagrams of a Markdown text", () => {
 		);
 	});
 
-	it("gives a text that is nothing but a diagram's source its fence", async () => {
-		const { markdown, diagrams } = await repairMarkdown(SLIP, { mermaid });
+	it("repairs the diagram a text ends in, whose fence is not closed", async () => {
+		const { markdown } = await repairMarkdown(`The flow:\n\n${open(SLIP)}\n`, { mermaid });
 
-		expect(markdown).toBe(fenced(REPAIRED));
-		expect(diagrams).toMatchObject([{ ok: true, source: REPAIRED, changed: true }]);
-		await expect(repairMarkdown(`${SOUND}\n`, { mermaid })).resolves.toMatchObject({
-			markdown: fenced(SOUND),
-		});
-	});
-
-	it("gives a diagram below prose its fence and leaves the prose as it is", async () => {
-		const { markdown } = await repairMarkdown(`The plan (short):\n\n${SLIP}`, { mermaid });
-
-		expect(markdown).toBe(`The plan (short):\n\n${fenced(REPAIRED)}`);
-	});
-
-	it("gives a diagram's source with the line ends of Windows a fence with them too", async () => {
-		const { markdown } = await repairMarkdown(crlf(SLIP), { mermaid });
-
-		expect(markdown).toBe(crlf(fenced(REPAIRED)));
-	});
-
-	it("gives no fence to a text Mermaid cannot draw", async () => {
-		const { markdown, diagrams } = await repairMarkdown(BEYOND_REPAIR, { mermaid });
-
-		expect(markdown).toBe(BEYOND_REPAIR);
-		expect(diagrams).toMatchObject([{ ok: false, source: BEYOND_REPAIR }]);
+		expect(markdown).toBe(`The flow:\n\n${open(REPAIRED)}\n`);
 	});
 
 	it("repairs with the caller's own function, which is asked once for each diagram", async () => {
-		const repair = vi.fn<(source: string) => Promise<DiagramRepair<RenderResult>>>(keeping());
+		const repair = vi.fn<Repair>(keeping());
 		const text = `${fenced(SLIP)}\n\n${fenced(SOUND)}\n`;
 		const first = await repairMarkdown(text, { repair });
 		const second = await repairMarkdown(text, { repair });
@@ -285,7 +164,12 @@ describe("repairing the diagrams of a Markdown text", () => {
 		expectTypeOf(first).toEqualTypeOf<MarkdownRepair<RenderResult>>();
 
 		expect(first.markdown).toBe(`${fenced(REPAIRED)}\n\n${fenced(SOUND)}\n`);
-		expect(repair.mock.calls).toStrictEqual([[SLIP], [SOUND], [SLIP], [SOUND]]);
+		expect(repair.mock.calls).toStrictEqual([
+			[SLIP, false],
+			[SOUND, false],
+			[SLIP, false],
+			[SOUND, false],
+		]);
 		// What the function kept is what is handed back: nothing was drawn again.
 		expect(second.diagrams[0]).toBe(first.diagrams[0]);
 	});

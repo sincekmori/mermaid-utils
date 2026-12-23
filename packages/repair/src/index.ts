@@ -12,5 +12,10 @@ export type {
 	RenderOptions,
 	Unfinished,
 } from "./diagram.ts";
-export { repairMarkdown, withFence } from "./markdown.ts";
-export type { MarkdownRepair, RepairOptions } from "./markdown.ts";
+export { diagramsIn, repairMarkdown } from "./markdown.ts";
+export type {
+	MarkdownDiagram,
+	MarkdownOptions,
+	MarkdownRepair,
+	RepairOptions,
+} from "./markdown.ts";

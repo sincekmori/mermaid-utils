@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { type DiagramRepair, repairDiagram, repairMarkdown } from "../src/index.ts";
+import { type DiagramRepair, repairDiagram } from "../src/index.ts";
 import { closed } from "../src/unfinished.ts";
 import { counted, mermaid } from "./helpers/mermaid.ts";
 
@@ -18,10 +18,6 @@ async function repaired(
 	const repair = await repairDiagram(source, { mermaid, draw, unfinished });
 	return { repair, asked };
 }
-
-/** repairMarkdown asked for `unfinished`, which type-checking refuses. */
-// @ts-expect-error -- `unfinished` is an option of repairDiagram alone
-const markdownUnfinished = (): unknown => repairMarkdown("", { mermaid, unfinished: true });
 
 describe("a diagram that is still being written", () => {
 	it("leaves out a last line without its line end, which may be half a line", async () => {
@@ -156,9 +152,5 @@ describe("a diagram that is written to its end", () => {
 
 		expect(repair).toMatchObject({ ok: true, source, changed: false });
 		expect(asked).toStrictEqual([source]);
-	});
-
-	it("is an option of repairDiagram alone, not of repairMarkdown", () => {
-		expect(markdownUnfinished).toBeTypeOf("function");
 	});
 });

@@ -8,7 +8,8 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import type { RenderResult } from "mermaid";
 import { describe, expect, it } from "vitest";
 
-import { type MarkdownRepair, repairMarkdown, withFence } from "../src/index.ts";
+import { type MarkdownRepair, repairMarkdown } from "../src/index.ts";
+import { withFence } from "../src/markdown.ts";
 import { draws, mermaid } from "./helpers/mermaid.ts";
 
 /** Whole numbers below `below`, the same ones for the same seed. */
@@ -146,7 +147,7 @@ function repairedTexts(): Promise<Repaired[]> {
 	return Promise.all(
 		SEEDS.map(async (seed) => {
 			const text = randomText(seed);
-			return { text, repair: await repairMarkdown(text, { mermaid }) };
+			return { text, repair: await repairMarkdown(text, { mermaid, bare: true }) };
 		}),
 	);
 }
