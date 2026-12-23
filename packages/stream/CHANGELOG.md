@@ -1,5 +1,13 @@
 # mermaid-stream
 
+## 0.2.1
+
+### Patch Changes
+
+- ce9f08d: The README shows how to show a diagram of a reply that is still being written, with `diagramsIn` of mermaid-repair.
+- Updated dependencies [ce9f08d]
+  - mermaid-repair@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
