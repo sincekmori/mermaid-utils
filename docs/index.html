@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>mermaid-repair + mermaid-stream</title>
+		<meta
+			name="description"
+			content="The same reply of an LLM in two chats side by side: without mermaid-repair and mermaid-stream, and with them."
+		/>
+		<style>
+			:root {
+				color-scheme: light;
+				--ink: #1f2240;
+				--quiet: #63667e;
+				--line: #dfe1ea;
+				--bubble: #eceef6;
+				--without: #d6d8e0;
+				--with: #5257cf;
+				--broken: #b3261e;
+				--mended: #13743a;
+				/* A chat at its widest, the space beside it, and where its outer edge is. */
+				--chat: 572px;
+				--beside: 28px;
+				--edge: max(var(--beside), 50% - var(--beside) - var(--chat));
+				--sans: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+				--mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+			}
+			* {
+				box-sizing: border-box;
+				margin: 0;
+			}
+			body {
+				display: grid;
+				grid-template-rows: auto 1fr auto;
+				min-height: 100dvh;
+				background: #fff;
+				color: var(--ink);
+				font: 15px/1.6 var(--sans);
+			}
+			header {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 10px 14px;
+				padding: 14px var(--edge);
+			}
+			h1 {
+				flex: 1 1 280px;
+				font-size: clamp(20px, 2vw, 27px);
+				line-height: 1.3;
+				text-wrap: balance;
+			}
+			.views {
+				display: flex;
+				border: 2px solid var(--ink);
+				border-radius: 22px;
+				font: 700 15px/40px var(--sans);
+			}
+			.views label {
+				padding: 0 16px;
+				border-radius: 20px;
+				cursor: pointer;
+			}
+			.views label:has(:checked) {
+				background: var(--ink);
+				color: #fff;
+			}
+			.views input {
+				position: absolute;
+				opacity: 0;
+			}
+			.broken {
+				flex: 1 0 100%;
+				padding: 8px 14px;
+				border-radius: 8px;
+				background: var(--broken);
+				color: #fff;
+				font-weight: 700;
+				overflow-wrap: anywhere;
+			}
+			.broken:empty {
+				display: none;
+			}
+			a {
+				color: inherit;
+				font-weight: 700;
+				white-space: nowrap;
+			}
+			:focus-visible,
+			.views label:has(:focus-visible) {
+				outline: 3px solid var(--with);
+				outline-offset: 3px;
+			}
+			#with > p :focus-visible {
+				outline-color: #fff;
+			}
+
+			main {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+			}
+			section {
+				display: flex;
+				flex-direction: column;
+				gap: 10px;
+				min-width: 0;
+				padding: 16px var(--beside) 20px;
+			}
+			section > * {
+				width: 100%;
+				max-width: var(--chat);
+			}
+			section > p {
+				text-wrap: balance;
+			}
+			#without {
+				--tone: var(--broken);
+
+				align-items: end;
+				background: var(--without);
+			}
+			#with {
+				--tone: var(--mended);
+
+				background: var(--with);
+				color: #fff;
+			}
+			h2 {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				font-size: 24px;
+				line-height: 1.3;
+			}
+			h2 svg {
+				flex: none;
+				width: 28px;
+			}
+
+			footer {
+				padding: 8px var(--edge);
+				color: var(--quiet);
+				font-size: 13px;
+			}
+
+			/* The chat, which is the same on both sides. It is as high as fits into the window with all around it. */
+			.chat {
+				display: flex;
+				flex-direction: column;
+				height: clamp(530px, 100dvh - 250px, 640px);
+				border-radius: 18px;
+				background: #fff;
+				color: var(--ink);
+			}
+			/* Turned upside down, it stays at its end as the reply grows. */
+			.log {
+				display: flex;
+				flex: 1;
+				flex-direction: column-reverse;
+				padding: 16px 18px 0;
+				overflow: hidden auto;
+			}
+			.messages,
+			.rendered {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr);
+				gap: 10px;
+			}
+			.messages {
+				margin-bottom: auto;
+			}
+			.ask {
+				justify-self: end;
+				margin-bottom: 4px;
+				padding: 7px 16px;
+				border-radius: 18px 18px 4px;
+				background: var(--bubble);
+				animation: arrive 260ms ease-out;
+			}
+			[data-scene="sent"] .rendered > p:last-child::after {
+				content: "";
+				display: inline-block;
+				width: 10px;
+				height: 10px;
+				margin-left: 6px;
+				border-radius: 50%;
+				background: var(--ink);
+			}
+			[data-scene="sent"] .rendered > p:empty::after {
+				margin-left: 0;
+			}
+			.figure {
+				/* The colours of the image that Mermaid shows for a diagram it cannot draw. */
+				--mermaid-errorBkgColor: #fff0ee;
+				--mermaid-errorTextColor: var(--broken);
+
+				display: grid;
+				place-items: center;
+				min-height: 56px;
+				overflow: hidden;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+			}
+			.figure:empty::before {
+				content: "Drawing…";
+				color: var(--quiet);
+			}
+			/* That image as large as Mermaid makes it: it would be shrunk to the width of the chat. */
+			.figure .mermaid-error {
+				justify-self: start;
+				width: 1200px;
+			}
+			.figure img {
+				max-width: 100%;
+			}
+
+			/* The raw reply, in which the line is marked on which the two chats part. */
+			.raw {
+				padding: 12px 14px;
+				border: 1px solid var(--line);
+				border-radius: 12px;
+				background: #f7f8fc;
+				font: 14px/1.6 var(--mono);
+				white-space: pre-wrap;
+			}
+			.raw:empty,
+			:root:not(:has(#show-raw:checked)) .raw,
+			:root:has(#show-raw:checked) .rendered {
+				display: none;
+			}
+			/* In a finished reply, that line is shown as it was written first. */
+			[data-scene="done"] .raw {
+				--later: 500ms;
+			}
+			.line {
+				display: block;
+				margin-inline: -14px;
+				padding-inline: 14px;
+				background: color-mix(in srgb, var(--tone) 13%, #fff);
+				animation: tint 250ms var(--later, 0ms) backwards;
+			}
+			.line mark {
+				display: inline-block;
+				width: calc(1ch + 6px);
+				margin-inline: 1px;
+				border-radius: 4px;
+				background: var(--tone);
+				color: #fff;
+				font-weight: 700;
+				text-align: center;
+				animation: insert 250ms var(--later, 0ms) backwards;
+			}
+			#without .line mark {
+				animation-name: tint, widen;
+			}
+			/* From the first mark to the last, with a line below that joins them. */
+			.marked {
+				position: relative;
+				display: inline-block;
+			}
+			.marked::after {
+				content: "";
+				position: absolute;
+				inset: calc(100% + 1px) calc(0.5ch + 3px) auto;
+				height: 8px;
+				border: solid var(--tone);
+				border-width: 0 2px 2px;
+				animation: open 250ms calc(var(--later, 0ms) + 200ms) backwards;
+			}
+			#without .marked::after {
+				border-width: 0 0 0 2px;
+			}
+			.note {
+				display: block;
+				height: 36px;
+				padding: 10px 0 0 4ch;
+				overflow: hidden;
+				-webkit-user-select: none;
+				user-select: none;
+				animation: open 250ms calc(var(--later, 0ms) + 200ms) backwards;
+			}
+			.note b {
+				color: var(--tone);
+				font-family: var(--sans);
+			}
+
+			.composer {
+				display: flex;
+				align-items: center;
+				gap: 10px;
+				margin: 12px;
+				padding: 6px 6px 6px 18px;
+				border: 1px solid var(--line);
+				border-radius: 24px;
+			}
+			.composer p {
+				flex: 1;
+				line-height: 1.4;
+			}
+			.hint,
+			[data-scene="done"] .draft {
+				color: var(--quiet);
+			}
+			[data-scene~="written"] .draft::after {
+				content: "";
+				display: inline-block;
+				width: 2px;
+				height: 1.25em;
+				margin-left: 2px;
+				background: var(--with);
+				vertical-align: text-bottom;
+				animation: blink 1s step-end infinite;
+			}
+			kbd {
+				flex: none;
+				padding: 0 9px;
+				border: 1px solid #a9adc0;
+				border-bottom-width: 3px;
+				border-radius: 7px;
+				font: 600 13px/22px var(--sans);
+			}
+			button {
+				flex: none;
+				padding: 0;
+				border: 0;
+				border-radius: 50%;
+				background: var(--ink);
+				color: #fff;
+				cursor: pointer;
+			}
+			button:disabled {
+				cursor: default;
+			}
+			button:enabled:hover {
+				background: var(--with);
+			}
+			button svg {
+				display: block;
+				width: 34px;
+				fill: none;
+				stroke: currentColor;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+				stroke-width: 2.6;
+			}
+			.stop path {
+				fill: currentColor;
+			}
+
+			/* The message is written, then Enter is pressed, and then the reply comes in. Once it is done, Enter plays it again. */
+			[data-scene~="written"] :is(.messages, .hint, .stop, .replay),
+			[data-scene="sent"] :is(.draft, kbd, .send, .replay),
+			[data-scene="done"] :is(.hint, .send, .stop) {
+				display: none;
+			}
+			[data-scene~="written"] .composer {
+				border-color: var(--with);
+				box-shadow: 0 0 0 3px color-mix(in srgb, var(--with) 25%, transparent);
+			}
+			[data-scene~="pressed"] kbd {
+				margin-top: 2px;
+				border-color: var(--with);
+				border-bottom-width: 1px;
+				background: var(--with);
+				color: #fff;
+			}
+
+			@keyframes arrive {
+				from {
+					opacity: 0;
+					translate: 0 28px;
+				}
+			}
+			@keyframes blink {
+				50% {
+					opacity: 0;
+				}
+			}
+			@keyframes tint {
+				from {
+					background: none;
+					color: inherit;
+				}
+			}
+			@keyframes widen {
+				from {
+					width: 1ch;
+					margin: 0;
+					font-weight: 400;
+				}
+			}
+			@keyframes insert {
+				from {
+					width: 0;
+					margin: 0;
+					opacity: 0;
+				}
+			}
+			@keyframes open {
+				from {
+					height: 0;
+					padding-block: 0;
+					opacity: 0;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				*,
+				::after {
+					animation: none !important;
+				}
+			}
+
+			@media (max-width: 900px) {
+				:root {
+					--beside: 16px;
+				}
+				.log {
+					padding-inline: 14px;
+				}
+				.raw {
+					font-size: 13px;
+				}
+			}
+			@media (max-width: 640px) {
+				main {
+					grid-template-columns: 1fr;
+				}
+				.chat {
+					height: 560px;
+				}
+				#without .chat {
+					height: 460px;
+				}
+			}
+		</style>
+	</head>
+	<body data-scene="written">
+		<header>
+			<h1>Mermaid diagrams from an LLM, without the syntax errors</h1>
+			<div class="views" role="radiogroup" aria-label="Show the reply">
+				<label><input type="radio" name="view" autocomplete="off" checked />Rendered</label>
+				<label
+					><input type="radio" name="view" autocomplete="off" id="show-raw" />Raw response</label
+				>
+			</div>
+			<p class="broken" role="alert"></p>
+		</header>
+		<main>
+			<section id="without">
+				<h2>
+					<svg viewBox="0 0 28 28" aria-hidden="true">
+						<circle cx="14" cy="14" r="14" fill="var(--broken)" />
+						<path d="M9 9l10 10M19 9L9 19" stroke="#fff" stroke-width="3" stroke-linecap="round" />
+					</svg>
+					Without the libraries
+				</h2>
+				<p>One label lacks its quotes, and Mermaid refuses the whole diagram.</p>
+			</section>
+			<section id="with">
+				<h2>
+					<svg viewBox="0 0 28 28" aria-hidden="true">
+						<circle cx="14" cy="14" r="14" fill="#fff" />
+						<path
+							d="M8 14.5l4 4 8-8.5"
+							fill="none"
+							stroke="var(--with)"
+							stroke-width="3"
+							stroke-linecap="round"
+							stroke-linejoin="round"
+						/>
+					</svg>
+					With the libraries
+				</h2>
+				<p>
+					While the model writes,
+					<a href="https://github.com/sincekmori/mermaid-utils/tree/main/packages/repair"
+						>mermaid-repair</a
+					>
+					adds the quotes and
+					<a href="https://github.com/sincekmori/mermaid-utils/tree/main/packages/stream"
+						>mermaid-stream</a
+					>
+					draws the diagram.
+				</p>
+			</section>
+		</main>
+		<footer>
+			Both chats get the same prepared reply. The drawing is live, with the latest versions:
+			<span id="versions">Mermaid, mermaid-repair and mermaid-stream</span>.
+		</footer>
+
+		<template>
+			<div class="chat">
+				<div class="log">
+					<div class="messages">
+						<p class="ask">Draw our order process</p>
+						<div class="rendered"></div>
+						<pre class="raw"></pre>
+					</div>
+				</div>
+				<div class="composer">
+					<p class="draft" aria-hidden="true">Draw our order process</p>
+					<p class="hint" aria-hidden="true">Write a message</p>
+					<kbd aria-hidden="true">Enter ↵</kbd>
+					<button>
+						<svg class="send" viewBox="0 0 34 34" role="img">
+							<title>Send</title>
+							<path d="M17 25V10M10.5 16L17 9.5l6.5 6.5" />
+						</svg>
+						<svg class="stop" viewBox="0 0 34 34" role="img">
+							<title>Stop</title>
+							<path d="M13 13h8v8h-8z" />
+						</svg>
+						<svg class="replay" viewBox="0 0 34 34" role="img">
+							<title>Replay</title>
+							<path d="M9.8 19.4a7.5 7.5 0 1 0 1.9-7.2L9.5 14.4M9.5 9.4v5h5" />
+						</svg>
+					</button>
+				</div>
+			</div>
+		</template>
+
+		<script type="module">
+			const FENCE = "```";
+			// The reply, which both chats get. The brackets in the text of A lack their quotes.
+			const REPLY = `Here is how an order gets shipped:
+
+${FENCE}mermaid
+flowchart TD
+    A[Receive order (web)]
+    A --> B{In stock?}
+    B -->|Yes| C[Pack and ship]
+    B -->|No| D[Email customer]
+${FENCE}
+
+If it is out of stock, the email says when it will be back.`;
+			/** How long the message stands there before the page presses Enter itself, in ms. */
+			const WRITTEN_MS = 1500;
+			/** How long Enter is held down, in ms. */
+			const PRESSED_MS = 300;
+			/** How long the model takes before it writes, in ms. */
+			const THINKING_MS = 450;
+			/** How long the model takes to write a word, in ms. */
+			const TOKEN_MS = 60;
+
+			const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+			for (const heading of document.querySelectorAll("h2")) {
+				heading.after(document.querySelector("template").content.cloneNode(true));
+			}
+			const buttons = document.querySelectorAll("button");
+
+			// The page runs the latest versions there are, and says so when they do not work.
+			function broken(reason) {
+				const [said] = String(reason?.message ?? reason).split("\n");
+				document.querySelector(".broken").textContent = `This page is broken. ${said}`;
+			}
+			addEventListener("error", ({ error }) => {
+				if (error) {
+					broken(error);
+				}
+			});
+			addEventListener("unhandledrejection", ({ reason }) => {
+				broken(reason);
+			});
+
+			function wait(ms) {
+				return new Promise((resolve) => {
+					setTimeout(resolve, ms);
+				});
+			}
+
+			/** What Enter does right now. */
+			let onEnter;
+			document.addEventListener("keydown", (event) => {
+				if (event.key === "Enter" && !event.repeat) {
+					onEnter();
+				}
+			});
+			for (const button of buttons) {
+				button.addEventListener("click", () => onEnter());
+			}
+
+			/** Waits for Enter, or for a click on the button of a chat, which does the same. */
+			function enter() {
+				return new Promise((resolve) => {
+					onEnter = resolve;
+				});
+			}
+
+			// The message stands there while the libraries are loaded, and Enter counts already.
+			// The page presses it itself if nobody else does.
+			const entered = Promise.race([enter(), wait(WRITTEN_MS)]);
+
+			/** Loads the version of a package that is the latest on npm right now. */
+			async function latest(name) {
+				try {
+					const found = await fetch(`https://registry.npmjs.org/${name}/latest`);
+					const { version } = await found.json();
+					return { ...(await import(`https://esm.sh/${name}@${version}?bundle`)), version };
+				} catch (error) {
+					throw new Error(`${name} cannot be loaded: ${error.message}`, { cause: error });
+				}
+			}
+
+			const [
+				{ default: mermaid, version: mermaidVersion },
+				{ repairDiagram, version: repairVersion },
+				{ EASING, MOTION_MS, moving, streamDiagram, version: streamVersion },
+			] = await Promise.all([
+				latest("mermaid"),
+				latest("mermaid-repair"),
+				latest("mermaid-stream"),
+			]);
+			document.querySelector("#versions").textContent =
+				`Mermaid ${mermaidVersion}, mermaid-repair ${repairVersion} and mermaid-stream ${streamVersion}`;
+
+			/** A diagram without the libraries: Mermaid draws the text there is, each time there is more. */
+			function withoutLibraries(figure, mark) {
+				let diagram;
+				/** Draws a text, and hands back the error if Mermaid refuses it. */
+				async function write(source) {
+					try {
+						diagram ??= mermaid.mount(figure, source);
+						await diagram.update(source);
+					} catch (error) {
+						if (error.code === "SYNTAX") {
+							mark(source, [error.offset], "Mermaid stops at this bracket");
+						}
+						return error;
+					}
+				}
+				return {
+					write,
+					async finish(source) {
+						const error = await write(source);
+						if (error?.code !== "SYNTAX") {
+							throw error ?? new Error("Mermaid draws it without the libraries, too.");
+						}
+						diagram.destroy();
+					},
+				};
+			}
+
+			/** A diagram with the libraries: mermaid-stream draws it as it is written, and mermaid-repair repairs it on the way. */
+			function withLibraries(figure, mark) {
+				const picture = new Image();
+				picture.alt = "How an order is shipped, or the customer is told that it is out of stock";
+				return streamDiagram({
+					// Called with the text there is, time and again while there is more, and at last with all of it.
+					async repair(source, unfinished) {
+						const repair = await repairDiagram(source, { mermaid, unfinished });
+						if (!repair.ok && !unfinished) {
+							throw new Error(`mermaid-repair does not repair it: ${repair.error.message}`);
+						}
+						mark(repair.source, added(source, repair.source), "mermaid-repair added these quotes");
+						return repair;
+					},
+					show(drawing, before) {
+						if (drawing.svg === before?.svg) {
+							return;
+						}
+						const moves = before !== undefined && !still.matches;
+						const svg = moves ? moving(before.svg, drawing.svg) : drawing.svg;
+						picture.style.transition = moves
+							? `width ${MOTION_MS}ms ${EASING}, height ${MOTION_MS}ms ${EASING}`
+							: "";
+						picture.style.width = `${drawing.width}px`;
+						picture.style.height = `${drawing.height}px`;
+						picture.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+						// Once: put in again, it would grow at once.
+						if (before === undefined) {
+							figure.append(picture);
+						}
+					},
+				});
+			}
+
+			/** The places in a repaired text of the characters that the repair added. */
+			function added(source, repaired) {
+				const places = [];
+				for (let at = 0; at < repaired.length; at += 1) {
+					if (repaired[at] !== source[at - places.length]) {
+						places.push(at);
+					}
+				}
+				return places;
+			}
+
+			/** An element such as "mark" or "span.note", with what stands in it. */
+			function element(kind, ...content) {
+				const [name, className] = kind.split(".");
+				const made = document.createElement(name);
+				if (className !== undefined) {
+					made.className = className;
+				}
+				made.append(...content);
+				return made;
+			}
+
+			/** The raw reply in a chat: it grows, and a line of it can be marked meanwhile. */
+			function rawIn(raw) {
+				/** What still grows: the whole reply, and once a line is marked, what is below that line. */
+				const growing = new Text();
+				raw.replaceChildren(growing);
+				/** Where in the reply that begins. */
+				let from = 0;
+				return {
+					write(reply) {
+						growing.data = reply.slice(from);
+					},
+					/**
+					 * Marks the characters at `places` in the text of the diagram, which begins at `start` in
+					 * the reply, and puts a note below their line. Only once, and in a line written to its end.
+					 */
+					mark(start, text, places, note) {
+						const lineEnd = text.indexOf("\n", places[0]);
+						if (from > 0 || places.length === 0 || lineEnd === -1) {
+							return;
+						}
+						const lineStart = text.lastIndexOf("\n", places[0]) + 1;
+						const between = element("span.marked");
+						let at = places[0];
+						for (const place of places.filter((each) => each < lineEnd)) {
+							between.append(text.slice(at, place), element("mark", text[place]));
+							at = place + 1;
+						}
+						growing.before(
+							growing.data.slice(0, start + lineStart - 1),
+							element(
+								"span.line",
+								text.slice(lineStart, places[0]),
+								between,
+								text.slice(at, lineEnd),
+								element("span.note", element("b", note)),
+							),
+						);
+						from = growing.data.indexOf("\n", start + lineStart) + 1;
+						growing.data = growing.data.slice(from);
+					},
+				};
+			}
+
+			/** A chat, which is given the reply as far as it is written, each time there is more. */
+			function chatIn(side, diagramIn) {
+				const rendered = document.querySelector(`${side} .rendered`);
+				const raw = rawIn(document.querySelector(`${side} .raw`));
+				const before = element("p");
+				const figure = element("div.figure");
+				const after = element("p");
+				rendered.replaceChildren(before);
+				let diagram;
+				let finished;
+				return {
+					write(reply) {
+						raw.write(reply);
+						const [text, block, rest] = reply.split(FENCE);
+						before.textContent = text.trim();
+						if (!block?.includes("\n")) {
+							return;
+						}
+						if (diagram === undefined) {
+							const start = reply.indexOf("\n", text.length) + 1;
+							rendered.append(figure);
+							diagram = diagramIn(figure, (...marked) => raw.mark(start, ...marked));
+						}
+						const source = block.slice(block.indexOf("\n") + 1);
+						if (rest === undefined) {
+							diagram.write(source);
+						} else {
+							finished ??= diagram.finish(source);
+						}
+						if (rest?.trim()) {
+							after.textContent = rest.trim();
+							rendered.append(after);
+						}
+					},
+					finished: () => finished,
+				};
+			}
+
+			/** Goes on to the next scene. The buttons can be clicked again once the reply is done. */
+			function goTo(scene) {
+				document.body.dataset.scene = scene;
+				for (const button of buttons) {
+					button.disabled = scene !== "done";
+				}
+			}
+
+			/** Plays it all, from the moment Enter is pressed. */
+			async function play() {
+				const chats = [chatIn("#without", withoutLibraries), chatIn("#with", withLibraries)];
+				goTo("written pressed");
+				await wait(PRESSED_MS);
+				goTo("sent");
+				await wait(THINKING_MS);
+				let reply = "";
+				// A word or some signs at a time, with the space before them.
+				for (const token of still.matches ? [REPLY] : REPLY.match(/\s*(?:\w+|[^\s\w]+)/gu)) {
+					await wait(TOKEN_MS);
+					reply += token;
+					for (const chat of chats) {
+						chat.write(reply);
+					}
+				}
+				await Promise.all(chats.map((chat) => chat.finished()));
+				goTo("done");
+			}
+
+			mermaid.initialize({
+				fontFamily: getComputedStyle(document.body).fontFamily,
+				flowchart: {
+					diagramPadding: 10,
+					minNodeWidth: 60,
+					nodeSpacing: 24,
+					padding: 10,
+					rankSpacing: 28,
+					wrappingWidth: 200,
+				},
+			});
+			await entered;
+			for (;;) {
+				await play();
+				await enter();
+			}
+		</script>
+	</body>
+</html>
