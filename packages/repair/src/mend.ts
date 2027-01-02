@@ -263,20 +263,18 @@ function mend(source: string, kind: string, complaints: readonly Complaint[] = [
 		const rest = line.trimStart();
 		return rest.startsWith(kind) && !/^\w*:/u.test(rest.slice(kind.length));
 	});
-	return (
-		lines
-			.flatMap((line, i) => {
-				const text = contentOf(line);
-				if (!wrong.has(i) && !(i >= start && misread?.test(text) === true)) {
-					return [line];
-				}
-				const written = mended === undefined ? text : mended(text);
-				return written === undefined ? [] : [written + line.slice(text.length)];
-			})
-			.join("\n")
-			// What goes on from the line above is on one line with it again.
-			.replaceAll(/\r?\n<br>/gu, "<br>")
-	);
+	return lines
+		.flatMap((line, i) => {
+			const text = contentOf(line);
+			if (!wrong.has(i) && !(i >= start && misread?.test(text) === true)) {
+				return [line];
+			}
+			const written = mended === undefined ? text : mended(text);
+			return written === undefined ? [] : [written + line.slice(text.length)];
+		})
+		.join("\n")
+		// What goes on from the line above is on one line with it again.
+		.replaceAll(/\r?\n<br>/gu, "<br>");
 }
 
 export { mend };
